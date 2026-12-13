@@ -1,11 +1,13 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
+import { readBoundedJson } from "@/lib/read-bounded-json";
 import { Sandbox } from "@vercel/sandbox";
 import { getOwnedProject } from "@/lib/project-sandbox";
 import { getGithubInstallationToken } from "@/lib/github-app";
-import { decryptEnvironmentRows, encryptEnvironmentValue } from "@/lib/env-secrets";
+import { encryptEnvironmentValue } from "@/lib/env-secrets";
 import { detectRuntime } from "@/lib/runtime";
 import { allowRequest } from "@/lib/request-guard";
+import { reservePreviewSlot, releasePreviewSlot } from "@/lib/preview-reservations";
 import { recordPreviewUsage, writeProjectNotification } from "@/lib/project-telemetry";
 import { TERMINAL_PORT, TERMINAL_SERVER_SOURCE } from "@/lib/terminal-server-source";
 import {
@@ -48,9 +50,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     return NextResponse.json({ error: "Too many branch preview requests. Wait a minute and try again." }, { status: 429 });
   }
 
-  let body: { ref?: unknown; type?: unknown };
-  try { body = await request.json(); }
-  catch { return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 }); }
+  const parsed = await readBoundedJson<{ ref?: unknown; type?: unknown }>(request, 8_192);
+  if (!parsed.ok) return NextResponse.json({ error: parsed.reason === "too_large" ? "Request body is too large." : "Invalid JSON body." }, { status: parsed.reason === "too_large" ? 413 : 400 });
+  const body = parsed.data;
   const type = body.type === "pull_request" ? "pull_request" : body.type === "branch" ? "branch" : null;
   const ref = typeof body.ref === "string" ? body.ref.trim() : "";
   if (!type || !ref || ref.length > 255) {
@@ -104,18 +106,6 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     expires_at: null,
   }).eq("status", "running").lt("expires_at", activeSince);
 
-  const [activeMain, activeBranches] = await Promise.all([
-    access.supabase.from("sandbox_sessions").select("id").eq("status", "running"),
-    access.supabase.from("project_previews").select("id").eq("status", "running"),
-  ]);
-  if (activeMain.error || activeBranches.error) {
-    return NextResponse.json({ error: "Could not verify your active preview quota." }, { status: 500 });
-  }
-  const maxActive = maxActivePreviewsPerUser();
-  if ((activeMain.data?.length ?? 0) + (activeBranches.data?.length ?? 0) >= maxActive) {
-    return NextResponse.json({ error: `Your account has reached the limit of ${maxActive} active previews. Stop or delete another preview first.` }, { status: 429 });
-  }
-
   let installationToken: string | null = null;
   try {
     if (access.project.is_private) {
@@ -150,14 +140,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     if (pull.state !== "open") return NextResponse.json({ error: "Only open pull requests can be previewed." }, { status: 409 });
   }
 
-  const { data: envRows, error: envError } = await access.supabase
-    .from("project_environment_variables")
-    .select("name,encrypted_value")
-    .eq("project_id", id);
-  if (envError) return NextResponse.json({ error: "Could not load project environment variables." }, { status: 500 });
-  let projectEnv: Record<string, string>;
-  try { projectEnv = decryptEnvironmentRows(envRows ?? []); }
-  catch { return NextResponse.json({ error: "Could not decrypt project environment variables. Verify ENV_ENCRYPTION_KEY." }, { status: 503 }); }
+  // Branches and pull requests are untrusted code. Never expose project secrets to them.
 
   const previewId = randomUUID();
   const previewKeyName = previewSandboxName(id, previewKey);
@@ -171,6 +154,15 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     resources: { vcpus: 1 as const },
     tags: { app: "repo-preview", projectId: id, previewId },
   };
+
+  const reservation = await reservePreviewSlot(access.supabase, maxActivePreviewsPerUser());
+  if (!reservation.reservationId) {
+    return NextResponse.json({
+      error: reservation.error === "limit"
+        ? `Your account has reached the limit of ${maxActivePreviewsPerUser()} active previews. Stop or delete another preview first.`
+        : "Could not reserve an active preview slot. Apply the atomic preview reservation migration first.",
+    }, { status: reservation.error === "limit" ? 429 : 500 });
+  }
 
   let sandbox: Sandbox | null = null;
   try {
@@ -286,7 +278,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       cmd: "bash",
       args: ["-lc", `mkdir -p /tmp && nohup ${launchCommand} > /tmp/repo-preview-preview.log 2>&1 < /dev/null & echo $! > /tmp/repo-preview-preview.pid`],
       cwd: directory,
-      env: { ...projectEnv, HOST: "0.0.0.0", HOSTNAME: "0.0.0.0", PORT: String(previewPort), ...(runtime.kind === "python" ? { PYTHONPATH: directory } : {}) },
+      env: { HOST: "0.0.0.0", HOSTNAME: "0.0.0.0", PORT: String(previewPort), ...(runtime.kind === "python" ? { PYTHONPATH: directory } : {}) },
       detached: true,
       timeoutMs: 10_000,
     });
@@ -344,5 +336,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     await writeProjectNotification(access.supabase, { ownerId: access.userId, projectId: id, previewId, type: "preview_failed", title: "Branch preview failed", message });
     await recordPreviewUsage(access.supabase, { ownerId: access.userId, projectId: id, previewId, kind: "branch", event: "failed" });
     return NextResponse.json({ error: message.slice(0, 1_000) }, { status: 502 });
+  } finally {
+    await releasePreviewSlot(access.supabase, reservation.reservationId);
   }
 }

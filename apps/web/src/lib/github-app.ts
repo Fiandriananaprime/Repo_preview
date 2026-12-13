@@ -47,6 +47,23 @@ export async function verifyGithubInstallation(installationId: string) {
   );
 }
 
+export async function getGithubUserLogin(userAccessToken: string) {
+  const data = await githubRequest<{ login?: string }>("https://api.github.com/user", {
+    headers: { Authorization: `Bearer ${userAccessToken}` },
+  });
+  if (!data.login) throw new Error("Could not verify GitHub user identity.");
+  return data.login;
+}
+
+export async function verifyGithubUserInstallation(installationId: string, userAccessToken: string) {
+  const data = await githubRequest<{ id: number; account?: { login?: string; type?: string } }>(
+    `https://api.github.com/user/installations/${encodeURIComponent(installationId)}`,
+    { headers: { Authorization: `Bearer ${userAccessToken}` } },
+  );
+  if (String(data.id) !== installationId) throw new Error("GitHub user cannot access this installation.");
+  return data;
+}
+
 export async function createGithubInstallationToken(installationId: string) {
   const jwt = createGithubAppJwt();
   const data = await githubRequest<{ token: string; expires_at: string }>(

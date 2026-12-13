@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { Sandbox } from "@vercel/sandbox";
 import { getOwnedProject } from "@/lib/project-sandbox";
+import { allowRequest } from "@/lib/request-guard";
 import { PREVIEW_IDLE_TIMEOUT_MS, SANDBOX_TIMEOUT_MS, screenshotNetworkPolicy } from "@/lib/sandbox";
 
 export const runtime = "nodejs";
@@ -12,6 +13,7 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
   const { id, previewId } = await context.params;
   const access = await getOwnedProject(id);
   if ("error" in access) return NextResponse.json({ error: access.error }, { status: access.status });
+  if (!(await allowRequest(access.userId, "branch-screenshot-read", 30, 60_000))) return NextResponse.json({ error: "Too many screenshot requests." }, { status: 429 });
   const { data: preview } = await access.supabase.from("project_previews")
     .select("id,sandbox_name").eq("id", previewId).eq("project_id", id).single();
   if (!preview) return NextResponse.json({ error: "Branch preview not found." }, { status: 404 });
@@ -39,6 +41,7 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
   const { id, previewId } = await context.params;
   const access = await getOwnedProject(id);
   if ("error" in access) return NextResponse.json({ error: access.error }, { status: access.status });
+  if (!(await allowRequest(access.userId, "branch-screenshot-capture", 3, 60_000))) return NextResponse.json({ error: "Too many screenshot captures. Try again later." }, { status: 429 });
   const { data: preview } = await access.supabase.from("project_previews")
     .select("id,sandbox_name,status,preview_port").eq("id", previewId).eq("project_id", id).single();
   if (!preview) return NextResponse.json({ error: "Branch preview not found." }, { status: 404 });

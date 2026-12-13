@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readBoundedJson } from "@/lib/read-bounded-json";
 import { Sandbox } from "@vercel/sandbox";
 import { getOwnedProject } from "@/lib/project-sandbox";
 import { elapsedSeconds, recordPreviewUsage, writeProjectNotification } from "@/lib/project-telemetry";
@@ -25,8 +26,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const access = await getPreview(id, previewId);
   if ("error" in access) return NextResponse.json({ error: access.error }, { status: access.status });
 
-  let body: { action?: unknown };
-  try { body = await request.json(); } catch { return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 }); }
+  const parsed = await readBoundedJson<{ action?: unknown }>(request, 8192);
+  if (!parsed.ok) return NextResponse.json({ error: parsed.reason === "too_large" ? "Request body is too large." : "Invalid JSON body." }, { status: parsed.reason === "too_large" ? 413 : 400 });
+  const body = parsed.data;
   if (body.action !== "stop") return NextResponse.json({ error: "Unsupported preview action." }, { status: 400 });
 
   try {

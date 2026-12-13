@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readBoundedJson } from "@/lib/read-bounded-json";
 import { decryptEnvironmentRows } from "@/lib/env-secrets";
 import { detectRuntime } from "@/lib/runtime";
 import { allowRequest } from "@/lib/request-guard";
@@ -23,8 +24,11 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     return NextResponse.json({ error: "Too many restart requests. Wait a minute and try again." }, { status: 429 });
   }
 
-  let body: { reinstallDependencies?: unknown } = {};
-  try { body = await request.json(); } catch { /* Empty body means a full restart. */ }
+  const parsed = request.body
+    ? await readBoundedJson<{ reinstallDependencies?: unknown }>(request, 8_192)
+    : { ok: true as const, data: {} as { reinstallDependencies?: unknown } };
+  if (!parsed.ok) return NextResponse.json({ error: parsed.reason === "too_large" ? "Request body is too large." : "Invalid JSON body." }, { status: parsed.reason === "too_large" ? 413 : 400 });
+  const body = parsed.data;
   if (body.reinstallDependencies !== undefined && typeof body.reinstallDependencies !== "boolean") {
     return NextResponse.json({ error: "reinstallDependencies must be a boolean." }, { status: 400 });
   }

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { createClient } from "@/lib/supabase/server";
 import { getProjectSandbox, SANDBOX_CWD, SANDBOX_TIMEOUT_MS } from "@/lib/sandbox";
 import { isPathInsideProject, safeProjectPath } from "@/lib/validation";
@@ -133,4 +134,102 @@ export async function resolveProjectDirectory(
     timeoutMs: 5_000,
   });
   return directory.exitCode === 0 ? resolved : null;
+}
+
+
+import { SAFE_PROJECT_FS_SCRIPT } from "@/lib/safe-project-fs-script";
+
+async function runSafeProjectFileOperation(
+  sandbox: Awaited<ReturnType<typeof getProjectSandbox>>,
+  projectRoot: string,
+  operation: "read" | "write" | "create" | "delete" | "list" | "walk",
+  relativePath: string,
+  content?: Buffer,
+  maxBytes = 1024 * 1024,
+): Promise<Buffer | null> {
+  const safePath = (operation === "list" || operation === "walk") && relativePath === "." ? "." : safeProjectPath(relativePath);
+  if (!safePath) throw new Error("Invalid project path.");
+
+  const nonce = randomUUID();
+  const scriptPath = `/tmp/repo-preview-safe-fs-${nonce}.cjs`;
+  const dataPath = content ? `/tmp/repo-preview-safe-data-${nonce}` : "";
+  const files = [{ path: scriptPath, content: Buffer.from(SAFE_PROJECT_FS_SCRIPT, "utf8") }];
+  if (content) files.push({ path: dataPath, content: Buffer.from(content) });
+  await sandbox.writeFiles(files);
+
+  try {
+    const result = await sandbox.runCommand({
+      cmd: "node",
+      args: [scriptPath, projectRoot, operation, safePath, dataPath, String(maxBytes)],
+      timeoutMs: 10_000,
+    });
+    if (result.exitCode !== 0) return null;
+    if (operation === "read") {
+      const encoded = (await result.stdout()).trim();
+      return Buffer.from(encoded, "base64");
+    }
+    if (operation === "list" || operation === "walk") return Buffer.from(await result.stdout(), "utf8");
+    return Buffer.from("OK");
+  } finally {
+    await sandbox.runCommand({
+      cmd: "rm",
+      args: ["-f", "--", scriptPath, ...(dataPath ? [dataPath] : [])],
+      timeoutMs: 5_000,
+    }).catch(() => undefined);
+  }
+}
+
+export async function readProjectFile(
+  sandbox: Awaited<ReturnType<typeof getProjectSandbox>>,
+  projectRoot: string,
+  relativePath: string,
+  maxBytes = 1024 * 1024,
+) {
+  return runSafeProjectFileOperation(sandbox, projectRoot, "read", relativePath, undefined, maxBytes);
+}
+
+export async function writeProjectFile(
+  sandbox: Awaited<ReturnType<typeof getProjectSandbox>>,
+  projectRoot: string,
+  relativePath: string,
+  content: Buffer,
+  createOnly = false,
+  maxBytes = 1024 * 1024,
+) {
+  return runSafeProjectFileOperation(sandbox, projectRoot, createOnly ? "create" : "write", relativePath, content, maxBytes);
+}
+
+export async function deleteProjectFile(
+  sandbox: Awaited<ReturnType<typeof getProjectSandbox>>,
+  projectRoot: string,
+  relativePath: string,
+) {
+  return runSafeProjectFileOperation(sandbox, projectRoot, "delete", relativePath);
+}
+
+export async function listProjectDirectory(
+  sandbox: Awaited<ReturnType<typeof getProjectSandbox>>,
+  projectRoot: string,
+  relativePath: string,
+) {
+  const result = await runSafeProjectFileOperation(sandbox, projectRoot, "list", relativePath);
+  if (!result) return null;
+  try {
+    return JSON.parse(result.toString("utf8")) as { name: string; type: "directory" | "file" | "other" }[];
+  } catch {
+    return null;
+  }
+}
+
+export async function listProjectFiles(
+  sandbox: Awaited<ReturnType<typeof getProjectSandbox>>,
+  projectRoot: string,
+) {
+  const result = await runSafeProjectFileOperation(sandbox, projectRoot, "walk", ".", undefined, 1_000_000);
+  if (!result) return null;
+  try {
+    return JSON.parse(result.toString("utf8")) as string[];
+  } catch {
+    return null;
+  }
 }

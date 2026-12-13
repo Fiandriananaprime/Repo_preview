@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readBoundedJson } from "@/lib/read-bounded-json";
 import { createClient } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
@@ -27,8 +28,9 @@ export async function GET() {
 export async function PATCH(request: Request) {
   const auth = await getAuthenticatedClient();
   if (!auth) return NextResponse.json({ error: "Authentication required." }, { status: 401 });
-  let body: { id?: unknown; all?: unknown };
-  try { body = await request.json(); } catch { return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 }); }
+  const parsed = await readBoundedJson<{ id?: unknown; all?: unknown }>(request, 8192);
+  if (!parsed.ok) return NextResponse.json({ error: parsed.reason === "too_large" ? "Request body is too large." : "Invalid JSON body." }, { status: parsed.reason === "too_large" ? 413 : 400 });
+  const body = parsed.data;
 
   const query = auth.supabase.from("project_notifications").update({ read_at: new Date().toISOString() }).is("read_at", null);
   const result = body.all === true

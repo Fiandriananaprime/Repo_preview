@@ -16,17 +16,23 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
     return NextResponse.json({ error: "Start the preview before opening its terminal." }, { status: 409 });
   }
 
-  let token: string;
-  try { token = decryptEnvironmentValue(access.session.terminal_token_encrypted); }
-  catch { return NextResponse.json({ error: "Terminal credentials could not be decrypted. Verify ENV_ENCRYPTION_KEY." }, { status: 503 }); }
-
   try {
+    const token = decryptEnvironmentValue(access.session.terminal_token_encrypted);
+    const ticketResponse = await fetch(new URL("/session-ticket", access.sandbox.domain(TERMINAL_PORT)), {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+      cache: "no-store",
+      signal: AbortSignal.timeout(5_000),
+    });
+    if (!ticketResponse.ok) throw new Error("Ticket issuance failed.");
+    const ticketData = await ticketResponse.json() as { ticket?: string };
+    if (!ticketData.ticket || !/^[A-Za-z0-9_-]{32,128}$/.test(ticketData.ticket)) throw new Error("Invalid terminal ticket.");
     const endpoint = new URL(access.sandbox.domain(TERMINAL_PORT));
     endpoint.protocol = endpoint.protocol === "https:" ? "wss:" : "ws:";
     endpoint.pathname = "/terminal";
     endpoint.search = "";
-    endpoint.searchParams.set("token", token);
-    return NextResponse.json({ url: endpoint.toString() });
+    endpoint.searchParams.set("ticket", ticketData.ticket);
+    return NextResponse.json({ url: endpoint.toString() }, { headers: { "Cache-Control": "no-store" } });
   } catch {
     return NextResponse.json({ error: "The interactive terminal endpoint is not available." }, { status: 502 });
   }
