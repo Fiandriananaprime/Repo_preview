@@ -59,7 +59,8 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
     .eq("status", "running")
     .neq("project_id", id);
   if (activeError) return NextResponse.json({ error: "Could not verify your active preview quota." }, { status: 500 });
-  const activeLimit = Math.max(1, Math.min(3, Number(process.env.MAX_ACTIVE_PREVIEWS_PER_USER || 2)));
+  const configuredLimit = Number(process.env.MAX_ACTIVE_PREVIEWS_PER_USER ?? 2);
+  const activeLimit = Number.isFinite(configuredLimit) ? Math.max(1, Math.min(3, Math.floor(configuredLimit))) : 2;
   if ((activeSessions?.length ?? 0) >= activeLimit) {
     return NextResponse.json({ error: `You can run at most ${activeLimit} previews at once. Stop another preview first.` }, { status: 429 });
   }
@@ -75,6 +76,11 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
   catch {
     return NextResponse.json({ error: "Could not decrypt project environment variables. Verify ENV_ENCRYPTION_KEY." }, { status: 503 });
   }
+
+  const terminalToken = randomBytes(32).toString("base64url");
+  let encryptedTerminalToken: string;
+  try { encryptedTerminalToken = encryptEnvironmentValue(terminalToken); }
+  catch { return NextResponse.json({ error: "Set ENV_ENCRYPTION_KEY before starting previews. Generate it with: openssl rand -base64 32" }, { status: 503 }); }
 
   let sandbox: Sandbox;
   try {
