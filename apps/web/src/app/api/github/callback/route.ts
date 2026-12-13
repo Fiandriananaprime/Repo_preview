@@ -2,7 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
-import { verifyGithubInstallation } from "@/lib/github-app";
+import { getGithubUserLogin, verifyGithubInstallation, verifyGithubUserInstallation } from "@/lib/github-app";
 
 export const runtime = "nodejs";
 
@@ -34,14 +34,24 @@ export async function GET(request: Request) {
     if (userError || !userData.user || userData.user.id !== userId) throw new Error("Could not verify the signed-in user.");
     const githubIdentity = userData.user.identities?.find((identity) => identity.provider === "github");
     const identityData = githubIdentity?.identity_data as { login?: string; user_name?: string } | undefined;
-    const verifiedGithubLogin = identityData?.login ?? identityData?.user_name;
-    if (!verifiedGithubLogin) throw new Error("Link a verified GitHub identity before connecting an installation.");
+    const linkedGithubLogin = identityData?.login ?? identityData?.user_name;
+    const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+    const githubAccessToken = sessionData.session?.provider_token;
+    if (sessionError || !linkedGithubLogin || !githubAccessToken) {
+      throw new Error("Sign in with GitHub or reconnect GitHub OAuth before installing the GitHub App.");
+    }
 
-    const installation = await verifyGithubInstallation(installationId);
+    const [oauthLogin, installation, userInstallation] = await Promise.all([
+      getGithubUserLogin(githubAccessToken),
+      verifyGithubInstallation(installationId),
+      verifyGithubUserInstallation(installationId, githubAccessToken),
+    ]);
     const accountLogin = installation.account?.login;
-    if (!accountLogin || installation.account?.type !== "User" ||
-        accountLogin.toLowerCase() !== verifiedGithubLogin.toLowerCase()) {
-      throw new Error("The installation is not owned by the linked GitHub user. Organization installations require an OAuth permission check.");
+    if (!accountLogin || oauthLogin.toLowerCase() !== linkedGithubLogin.toLowerCase() ||
+        String(installation.id) !== String(userInstallation.id) ||
+        accountLogin.toLowerCase() !== String(userInstallation.account?.login ?? "").toLowerCase() ||
+        installation.account?.type !== userInstallation.account?.type) {
+      throw new Error("The signed-in GitHub user does not have access to this installation.");
     }
     const { error } = await supabase.from("github_app_installations").upsert({
       owner_id: userId,
