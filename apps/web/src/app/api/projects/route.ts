@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { readBoundedJson } from "@/lib/read-bounded-json";
 import { Sandbox } from "@vercel/sandbox";
@@ -82,7 +83,8 @@ export async function POST(request: Request) {
   }
 
   const defaultBranch = metadata.default_branch || "main";
-  const reservation = await reserveProjectImportSlot(auth.supabase, 3);
+  const projectId = randomUUID();
+  const reservation = await reserveProjectImportSlot(auth.supabase, projectId, 3);
   if (!reservation.reservationId) {
     return NextResponse.json({
       error: reservation.error === "limit"
@@ -94,6 +96,7 @@ export async function POST(request: Request) {
   const { data: project, error: insertError } = await auth.supabase
     .from("projects")
     .insert({
+      id: projectId,
       owner_id: auth.userId,
       name: metadata.name || repository.repository,
       repository_url: repository.repositoryUrl,
