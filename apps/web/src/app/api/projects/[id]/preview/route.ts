@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { decryptEnvironmentRows, encryptEnvironmentValue } from "@/lib/env-secrets";
 import { detectRuntime } from "@/lib/runtime";
 import { allowRequest } from "@/lib/request-guard";
+import { reservePreviewSlot, releasePreviewSlot } from "@/lib/preview-reservations";
 import { getGithubInstallationToken } from "@/lib/github-app";
 import { recordPreviewUsage, writeProjectNotification } from "@/lib/project-telemetry";
 import { TERMINAL_PORT, TERMINAL_SERVER_SOURCE } from "@/lib/terminal-server-source";
@@ -12,7 +13,6 @@ import {
   getProjectSandbox,
   PREVIEW_IDLE_TIMEOUT_MS,
   PREVIEW_PORTS,
-  maxActivePreviewsPerUser,
   positiveSandboxLimit,
   repositoryNetworkPolicy,
   sandboxName,
@@ -90,18 +90,6 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
     expires_at: null,
     stopped_at: activeSince,
   }).eq("status", "running").lt("expires_at", activeSince);
-  const [activeMain, activeBranches] = await Promise.all([
-    supabase.from("sandbox_sessions").select("id").eq("status", "running"),
-    supabase.from("project_previews").select("id").eq("status", "running").gt("expires_at", activeSince),
-  ]);
-  if (activeMain.error || activeBranches.error) {
-    return NextResponse.json({ error: "Could not verify your active preview quota. Apply the project console migration first." }, { status: 500 });
-  }
-  const activeLimit = maxActivePreviewsPerUser();
-  const activeCount = (activeMain.data?.length ?? 0) + (activeBranches.data?.length ?? 0);
-  if (activeCount >= activeLimit) {
-    return NextResponse.json({ error: `You can run at most ${activeLimit} active previews across all projects and branches. Stop another preview first.` }, { status: 429 });
-  }
 
   const { data: environmentRows, error: envError } = await supabase
     .from("project_environment_variables")
@@ -119,6 +107,15 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
   let encryptedTerminalToken: string;
   try { encryptedTerminalToken = encryptEnvironmentValue(terminalToken); }
   catch { return NextResponse.json({ error: "Set ENV_ENCRYPTION_KEY before starting previews. Generate it with: openssl rand -base64 32" }, { status: 503 }); }
+
+  const reservation = await reservePreviewSlot(supabase, maxActivePreviewsPerUser());
+  if (!reservation.reservationId) {
+    return NextResponse.json({
+      error: reservation.error === "limit"
+        ? `You can run at most ${maxActivePreviewsPerUser()} active previews across all projects and branches. Stop another preview first.`
+        : "Could not reserve an active preview slot. Apply the atomic preview reservation migration first.",
+    }, { status: reservation.error === "limit" ? 429 : 500 });
+  }
 
   let sandbox: Sandbox | null = null;
   await supabase.from("sandbox_sessions").update({ status: "starting", startup_stage: "preparing" }).eq("id", session.id);
@@ -314,5 +311,7 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
       ? error.message.slice(0, 2_000)
       : "Could not start this preview. Verify the Vercel Sandbox configuration and repository scripts.";
     return NextResponse.json({ error: message }, { status });
+  } finally {
+    await releasePreviewSlot(supabase, reservation.reservationId);
   }
 }
