@@ -26,8 +26,8 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
         timeoutMs: 5_000,
       });
       if (result.exitCode !== 0) return NextResponse.json({ error: "Could not list this directory." }, { status: 502 });
-      const entries = (await result.stdout()).split("\\n").filter(Boolean).map((line) => {
-        const [name, kind] = line.split("\\t");
+      const entries = (await result.stdout()).split("\n").filter(Boolean).map((line) => {
+        const [name, kind] = line.split("\t");
         return { name, path: directory === "." ? name : `${directory}/${name}`, type: kind === "d" ? "directory" : "file" };
       }).sort((a, b) => Number(b.type === "directory") - Number(a.type === "directory") || a.name.localeCompare(b.name));
       return NextResponse.json({ directory, entries });
