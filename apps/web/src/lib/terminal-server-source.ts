@@ -8,6 +8,15 @@ const token = process.argv[2] || "";
 const port = Number(process.argv[3]);
 const cwd = process.argv[4] || "/vercel/sandbox";
 const clients = new Set();
+const tickets = new Map();
+const MAX_TICKETS = 32;
+const MAX_FRAME_BYTES = 65536;
+
+function equalSecret(a, b) {
+  const left = Buffer.from(String(a));
+  const right = Buffer.from(String(b));
+  return left.length === right.length && crypto.timingSafeEqual(left, right);
+}
 
 function frame(opcode, value) {
   const payload = Buffer.isBuffer(value) ? value : Buffer.from(String(value));
@@ -34,24 +43,45 @@ function closeClient(socket, child) {
   if (!socket.destroyed) socket.end();
 }
 
-const server = http.createServer((_request, response) => {
-  response.writeHead(404, { "content-type": "text/plain" });
+const server = http.createServer((request, response) => {
+  if (request.method === "POST" && request.url === "/session-ticket") {
+    if (!equalSecret(request.headers.authorization || "", "Bearer " + token)) {
+      response.writeHead(401, { "cache-control": "no-store" });
+      response.end();
+      return;
+    }
+    const now = Date.now();
+    for (const [value, expiresAt] of tickets) if (expiresAt <= now) tickets.delete(value);
+    if (tickets.size >= MAX_TICKETS) {
+      response.writeHead(429, { "cache-control": "no-store" });
+      response.end();
+      return;
+    }
+    const ticket = crypto.randomBytes(32).toString("base64url");
+    tickets.set(ticket, now + 30000);
+    response.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" });
+    response.end(JSON.stringify({ ticket }));
+    return;
+  }
+  response.writeHead(404, { "content-type": "text/plain", "cache-control": "no-store" });
   response.end("Not found");
 });
 
 server.on("upgrade", (request, socket) => {
   const url = new URL(request.url || "/", "http://127.0.0.1");
-  const supplied = url.searchParams.get("token") || "";
+  const supplied = url.searchParams.get("ticket") || "";
   const origin = request.headers.origin || "";
   const expectedOrigin = process.env.REPO_PREVIEW_ORIGIN || "";
   const key = request.headers["sec-websocket-key"];
-  const valid = supplied.length === token.length &&
-    crypto.timingSafeEqual(Buffer.from(supplied), Buffer.from(token));
+  const expiresAt = tickets.get(supplied) || 0;
+  const valid = Boolean(expiresAt > Date.now() && supplied.length >= 32);
   if (url.pathname !== "/terminal" || !expectedOrigin || origin !== expectedOrigin || !valid || typeof key !== "string" || clients.size >= 2) {
     socket.write("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n");
     socket.destroy();
     return;
   }
+
+  tickets.delete(supplied); // Single-use ticket.
 
   const accept = crypto.createHash("sha1")
     .update(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").digest("base64");
@@ -90,7 +120,7 @@ server.on("upgrade", (request, socket) => {
         length = Number(extended);
         offset = 10;
       }
-      if (!masked || length > 65536) return closeClient(socket, child);
+      if (!masked || length > MAX_FRAME_BYTES || (opcode !== 1 && opcode !== 2 && opcode !== 8 && opcode !== 9)) return closeClient(socket, child);
       if (incoming.length < offset + 4 + length) return;
       const mask = incoming.subarray(offset, offset + 4);
       offset += 4;
