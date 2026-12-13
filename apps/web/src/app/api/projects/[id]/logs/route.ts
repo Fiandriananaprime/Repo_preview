@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getOwnedSandbox } from "@/lib/project-sandbox";
-import { PREVIEW_IDLE_TIMEOUT_MS } from "@/lib/sandbox";
+import { PREVIEW_IDLE_TIMEOUT_MS, SANDBOX_TIMEOUT_MS } from "@/lib/sandbox";
 
 export const runtime = "nodejs";
 export const maxDuration = 20;
@@ -13,6 +13,7 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
   if ("error" in access) return NextResponse.json({ error: access.error }, { status: access.status });
 
   try {
+    await access.sandbox.extendTimeout(SANDBOX_TIMEOUT_MS);
     const result = await access.sandbox.runCommand({
       cmd: "tail",
       args: ["-n", "500", LOG_PATH],
