@@ -14,7 +14,7 @@ Supabase integration checks should use separate authenticated users to verify th
 
 ## End-to-end tests
 
-The API has network-level HTTP smoke tests. Browser E2E should cover landing/help/login screens, project console navigation, tabs, upload constraints and error states. Preview startup, PTY, screenshots, sandbox cleanup, private repository clone and Vercel deployment require controlled external test credentials and are not yet exercised by the default CI suite.
+The current Playwright browser E2E suite is a public Help Center smoke test; it does not yet exercise authenticated dashboard workflows. The API also has network-level HTTP smoke tests. Project console navigation, notification interactions, file upload/editing and cross-user access still need authenticated browser coverage. Preview startup, PTY, screenshots, persistent log recovery, Sandbox cleanup, private repository clone and Vercel deployment require controlled external test credentials and are not exercised by the default CI suite.
 
 ## Security test matrix
 
