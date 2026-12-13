@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readBoundedJson, readBoundedText } from "@/lib/read-bounded-json";
 import { confirmationCode, deleteUser, findUserByFacebookId, parseSignedRequest, siteBase } from "@/lib/facebook";
 
 export const runtime = "nodejs";
@@ -18,11 +19,15 @@ export async function POST(request: Request) {
   const contentType = request.headers.get("content-type") || "";
   try {
     if (contentType.includes("application/json")) {
-      const body = (await request.json()) as { signed_request?: string };
-      signedRequest = body.signed_request ?? "";
+      const parsed = await readBoundedJson<{ signed_request?: string }>(request, 8_192);
+      if (!parsed.ok) return NextResponse.json({ error: "Invalid or oversized request body." }, { status: parsed.reason === "too_large" ? 413 : 400 });
+      signedRequest = parsed.data.signed_request ?? "";
+    } else if (contentType.includes("application/x-www-form-urlencoded")) {
+      const parsed = await readBoundedText(request, 8_192);
+      if (!parsed.ok) return NextResponse.json({ error: "Invalid or oversized request body." }, { status: parsed.reason === "too_large" ? 413 : 400 });
+      signedRequest = new URLSearchParams(parsed.text).get("signed_request") ?? "";
     } else {
-      const form = await request.formData();
-      signedRequest = String(form.get("signed_request") ?? "");
+      return NextResponse.json({ error: "Unsupported request content type." }, { status: 415 });
     }
   } catch {
     return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
