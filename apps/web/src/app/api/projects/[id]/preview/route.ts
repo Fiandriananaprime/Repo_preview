@@ -32,7 +32,7 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
       cmd: "npm",
       args: ["install", "--ignore-scripts", "--no-audit", "--no-fund"],
       cwd: SANDBOX_CWD,
-      timeoutMs: 8 * 60 * 1000,
+      timeoutMs: 45_000,
     });
     if (install.exitCode !== 0) {
       const output = (await install.stderr()).slice(-2500);
@@ -63,7 +63,7 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
       expires_at: new Date(Date.now() + 20 * 60 * 1000).toISOString(),
     }).eq("id", session.id);
     if (updateError) return NextResponse.json({ error: "Preview started but its status could not be saved. Refresh the workspace." }, { status: 500 });
-    return NextResponse.json({ previewUrl, commandId: command.cmdId, status: "running" });
+    return NextResponse.json({ previewUrl, status: "running" });
   } catch (error) {
     console.error("Preview startup failed", error);
     return NextResponse.json({ error: "Could not start this preview. Verify the Vercel Sandbox configuration and repository scripts." }, { status: 502 });
