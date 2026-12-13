@@ -2,6 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { getGithubUserLogin, verifyGithubInstallation, verifyGithubUserInstallation } from "@/lib/github-app";
 
 export const runtime = "nodejs";
@@ -57,7 +58,8 @@ export async function GET(request: Request) {
         installation.account?.type !== userInstallation.account?.type) {
       throw new Error("The signed-in GitHub user does not have access to this installation.");
     }
-    const { error } = await supabase.from("github_app_installations").upsert({
+    const admin = createAdminClient();
+    const { error } = await admin.from("github_app_installations").upsert({
       owner_id: userId,
       installation_id: String(installation.id),
       account_login: accountLogin,
