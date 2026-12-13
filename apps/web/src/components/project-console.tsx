@@ -5,8 +5,8 @@ import "@xterm/xterm/css/xterm.css";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
-  ArrowLeft, Camera, Check, ChevronDown, ChevronRight, ExternalLink, FileCode2,
-  FilePlus2, Folder, Github, HardDriveUpload, History, LoaderCircle, Play,
+  ArrowLeft, Camera, ExternalLink, FileCode2,
+  FilePlus2, Folder, Github, HardDriveUpload, History, Play,
   RefreshCw, Save, Settings2, Square, TerminalSquare, Trash2, X,
 } from "lucide-react";
 import type { FitAddon } from "@xterm/addon-fit";
