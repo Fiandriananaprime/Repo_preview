@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { Sandbox } from "@vercel/sandbox";
 import { createClient } from "@/lib/supabase/server";
-import { getProjectSandbox } from "@/lib/sandbox";
+import { sandboxName } from "@/lib/sandbox";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -39,9 +39,7 @@ export async function DELETE(_request: Request, context: { params: Promise<{ id:
 
   try {
     for (const preview of previews ?? []) await deleteSandboxIfPresent(preview.sandbox_name);
-    const sandbox = await getProjectSandbox(id);
-    await sandbox.stop().catch(() => undefined);
-    await sandbox.delete();
+    await deleteSandboxIfPresent(sandboxName(id));
   } catch (error) {
     console.error("Sandbox deletion failed", error);
     return NextResponse.json({
