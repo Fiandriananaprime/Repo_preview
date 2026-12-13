@@ -19,7 +19,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   if (access.session.status !== "running" || !access.session.preview_port) {
     return NextResponse.json({ error: "Start the preview before restarting it." }, { status: 409 });
   }
-  if (!(await allowRequest(access.supabase, "preview-restart", 5, 60_000))) {
+  if (!(await allowRequest(access.userId, "preview-restart", 5, 60_000))) {
     return NextResponse.json({ error: "Too many restart requests. Wait a minute and try again." }, { status: 429 });
   }
 
