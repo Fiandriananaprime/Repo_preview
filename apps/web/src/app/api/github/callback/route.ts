@@ -27,9 +27,22 @@ export async function GET(request: Request) {
   if (authError || typeof userId !== "string") return NextResponse.redirect(new URL("/login", url.origin));
 
   try {
+    // The App JWT only proves that the installation belongs to this GitHub App.
+    // It does NOT prove that the current Repo Preview user controls that installation.
+    // Require a verified, linked GitHub identity for personal-account installations.
+    const { data: userData, error: userError } = await supabase.auth.getUser();
+    if (userError || !userData.user || userData.user.id !== userId) throw new Error("Could not verify the signed-in user.");
+    const githubIdentity = userData.user.identities?.find((identity) => identity.provider === "github");
+    const identityData = githubIdentity?.identity_data as { login?: string; user_name?: string } | undefined;
+    const verifiedGithubLogin = identityData?.login ?? identityData?.user_name;
+    if (!verifiedGithubLogin) throw new Error("Link a verified GitHub identity before connecting an installation.");
+
     const installation = await verifyGithubInstallation(installationId);
     const accountLogin = installation.account?.login;
-    if (!accountLogin) throw new Error("GitHub installation account was missing.");
+    if (!accountLogin || installation.account?.type !== "User" ||
+        accountLogin.toLowerCase() !== verifiedGithubLogin.toLowerCase()) {
+      throw new Error("The installation is not owned by the linked GitHub user. Organization installations require an OAuth permission check.");
+    }
     const { error } = await supabase.from("github_app_installations").upsert({
       owner_id: userId,
       installation_id: String(installation.id),
