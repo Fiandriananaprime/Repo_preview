@@ -61,6 +61,7 @@ export function ProjectConsole({ project, initialSession }: { project: Project; 
   const [notice, setNotice] = useState("");
   const [screenshot, setScreenshot] = useState(false);
   const [screenshotVersion, setScreenshotVersion] = useState(0);
+  const [previewRefreshKey, setPreviewRefreshKey] = useState(0);
   const [logText, setLogText] = useState("");
   const [fileList, setFileList] = useState<string[]>([]);
   const [selectedFile, setSelectedFile] = useState("");
@@ -724,12 +725,12 @@ export function ProjectConsole({ project, initialSession }: { project: Project; 
               </div>
               <div className="flex gap-2">
                 <button onClick={() => void captureScreenshot()} disabled={!running || screenshot} className="rounded-lg border border-white/10 px-3 py-2 text-[11px] disabled:opacity-40"><Camera size={12} className="mr-1 inline"/>{screenshot ? "Capturing…" : "Capture screenshot"}</button>
-                <button onClick={() => void refreshProject()} className="rounded-lg border border-white/10 px-3 py-2 text-[11px]"><RefreshCw size={12}/></button>
+                <button onClick={() => { setPreviewRefreshKey((key) => key + 1); void refreshProject(); }} aria-label="Refresh preview" className="rounded-lg border border-white/10 px-3 py-2 text-[11px]"><RefreshCw size={12}/></button>
                 {session?.preview_url && <a href={session.preview_url} target="_blank" rel="noreferrer" className="rounded-lg border border-white/10 px-3 py-2 text-[11px]"><ExternalLink size={12}/></a>}
               </div>
             </div>
             {running && session?.preview_url ? (
-              <iframe title={`${project.name} preview`} src={session.preview_url} className="h-[min(72vh,850px)] w-full bg-white" sandbox="allow-forms allow-modals allow-popups allow-scripts allow-same-origin" />
+              <iframe key={previewRefreshKey} title={`${project.name} preview`} src={session.preview_url} className="h-[min(72vh,850px)] w-full bg-white" sandbox="allow-forms allow-modals allow-popups allow-scripts allow-same-origin" />
             ) : (
               <div className="grid min-h-[460px] place-items-center text-center">
                 <div><Play size={24} className="mx-auto text-[#72f5d1]"/><p className="mt-3 text-sm text-white">Preview is stopped</p><p className="mt-1 text-xs text-slate-500">Start it to view your application here.</p></div>
