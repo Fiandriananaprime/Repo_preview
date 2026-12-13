@@ -5,7 +5,9 @@ import {
   AlertCircle,
   ArrowUpRight,
   Box,
+  Bell,
   Check,
+  ChevronRight,
   Clock3,
   Code2,
   ExternalLink,
@@ -29,6 +31,8 @@ import {
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 
+type ProjectNotification = { id: string; project_id: string | null; notification_type: string; title: string; message: string; read_at: string | null; created_at: string };
+
 type Project = {
   id: string;
   name: string;
@@ -37,12 +41,13 @@ type Project = {
   repository_name: string;
   default_branch: string;
   created_at: string;
-  sandbox_sessions?: { id: string; status: string; preview_url: string | null }[];
+  thumbnail_url?: string | null;
+  sandbox_sessions?: { id: string; status: string; preview_url: string | null; preview_port?: number | null; expires_at?: string | null }[];
 };
 
 const guides = [
   { icon: ShieldCheck, title: "Isolated execution", desc: "Project commands run in a dedicated Vercel Sandbox microVM." },
-  { icon: GitBranch, title: "Public GitHub import", desc: "Private repositories need a GitHub App authorization." },
+  { icon: GitBranch, title: "GitHub public & private", desc: "Connect the GitHub App to import authorized private repositories." },
   { icon: TerminalSquare, title: "Live preview", desc: "Development servers are exposed through a sandbox URL." },
 ];
 
@@ -57,6 +62,10 @@ export function Workspace({ userName }: { userName: string }) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [query, setQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"all" | "running" | "stopped">("all");
+  const [sortBy, setSortBy] = useState<"recent" | "name-asc" | "name-desc">("recent");
+  const [notifications, setNotifications] = useState<ProjectNotification[]>([]);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
   const [toolProject, setToolProject] = useState<Project | null>(null);
   const [toolMode, setToolMode] = useState<"terminal" | "files">("terminal");
@@ -72,15 +81,47 @@ export function Workspace({ userName }: { userName: string }) {
   const activeCount = projects.filter((project) =>
     project.sandbox_sessions?.some((session) => session.status === "running"),
   ).length;
-  const visibleProjects = projects.filter((project) => {
+  const filteredProjects = projects.filter((project) => {
     const term = query.trim().toLowerCase();
-    if (!term) return true;
-    return (
+    const matchesSearch = !term ||
       project.name.toLowerCase().includes(term) ||
       project.repository_owner.toLowerCase().includes(term) ||
-      project.repository_name.toLowerCase().includes(term)
-    );
+      project.repository_name.toLowerCase().includes(term);
+    const isRunning = project.sandbox_sessions?.some((session) => session.status === "running") ?? false;
+    const matchesStatus = statusFilter === "all" || (statusFilter === "running" ? isRunning : !isRunning);
+    return matchesSearch && matchesStatus;
   });
+  const unreadNotifications = notifications.filter((item) => !item.read_at).length;
+  const visibleProjects = [...filteredProjects].sort((a, b) => {
+    if (sortBy === "name-asc") return a.name.localeCompare(b.name);
+    if (sortBy === "name-desc") return b.name.localeCompare(a.name);
+    return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+  });
+
+  const loadNotifications = useCallback(async () => {
+    try {
+      const response = await fetch("/api/notifications", { cache: "no-store" });
+      const data = await response.json();
+      if (response.ok) setNotifications(data.notifications || []);
+    } catch {
+      // The project workspace remains usable if the inbox is unavailable.
+    }
+  }, []);
+
+  const markNotificationsRead = useCallback(async (id?: string) => {
+    try {
+      const response = await fetch("/api/notifications", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(id ? { id } : { all: true }),
+      });
+      if (!response.ok) return;
+      const readAt = new Date().toISOString();
+      setNotifications((current) => current.map((item) => !id || item.id === id ? { ...item, read_at: readAt } : item));
+    } catch {
+      // Keep the current inbox state; the next refresh can retry.
+    }
+  }, []);
 
   const loadProjects = useCallback(async () => {
     setLoading(true);
@@ -99,7 +140,10 @@ export function Workspace({ userName }: { userName: string }) {
 
   useEffect(() => {
     void loadProjects();
-  }, [loadProjects]);
+    void loadNotifications();
+    const timer = window.setInterval(() => void loadNotifications(), 15_000);
+    return () => window.clearInterval(timer);
+  }, [loadNotifications, loadProjects]);
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
@@ -107,6 +151,7 @@ export function Workspace({ userName }: { userName: string }) {
         setShowImport(false);
         setSidebarOpen(false);
         setToolProject(null);
+        setNotificationsOpen(false);
       }
       const target = event.target as HTMLElement | null;
       const typing = target && ["INPUT", "TEXTAREA"].includes(target.tagName);
@@ -154,6 +199,11 @@ export function Workspace({ userName }: { userName: string }) {
       setNotice("Preview started.");
       await loadProjects();
       if (data.previewUrl) window.open(data.previewUrl, "_blank", "noopener,noreferrer");
+      window.setTimeout(() => {
+        void fetch(`/api/projects/${id}/screenshot`, { method: "POST" })
+          .then(() => loadProjects())
+          .catch(() => undefined);
+      }, 5_000);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not start preview.");
     } finally {
@@ -326,6 +376,14 @@ export function Workspace({ userName }: { userName: string }) {
         </Link>
         <div className="flex items-center gap-2">
           <button
+            onClick={() => setNotificationsOpen((open) => !open)}
+            aria-label={`Notifications${unreadNotifications ? `, ${unreadNotifications} unread` : ""}`}
+            className="relative grid size-8 place-items-center rounded-lg border border-white/[0.08] text-slate-300"
+          >
+            <Bell size={14} />
+            {unreadNotifications > 0 && <span className="absolute -right-1 -top-1 rounded-full bg-[#72f5d1] px-1 text-[8px] font-bold text-[#04100d]">{unreadNotifications}</span>}
+          </button>
+          <button
             onClick={openImport}
             className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#72f5d1] px-3 text-[11px] font-semibold text-[#04100d]"
           >
@@ -452,6 +510,23 @@ export function Workspace({ userName }: { userName: string }) {
         />
       )}
 
+      {notificationsOpen && (
+        <aside aria-label="Notifications" className="fixed right-4 top-16 z-50 w-[min(92vw,380px)] overflow-hidden rounded-xl border border-white/10 bg-[#0a1017] shadow-2xl lg:right-8 lg:top-16">
+          <div className="flex items-center justify-between border-b border-white/[0.08] px-4 py-3">
+            <div><p className="text-xs font-semibold text-white">Notifications</p><p className="text-[10px] text-slate-500">{unreadNotifications} unread</p></div>
+            <div className="flex items-center gap-3"><button onClick={() => void markNotificationsRead()} disabled={!unreadNotifications} className="text-[10px] text-[#72f5d1] disabled:opacity-40">Mark all read</button><button onClick={() => setNotificationsOpen(false)} aria-label="Close notifications" className="text-slate-500 hover:text-white"><X size={14}/></button></div>
+          </div>
+          <div className="max-h-[min(65vh,520px)] overflow-y-auto">
+            {notifications.length === 0 ? <p className="px-4 py-8 text-center text-xs text-slate-500">No notifications yet.</p> : notifications.map((item) => (
+              <button key={item.id} onClick={() => { if (!item.read_at) void markNotificationsRead(item.id); if (item.project_id) window.location.assign(`/dashboard/projects/${item.project_id}`); }} className={`block w-full border-b border-white/[0.06] px-4 py-3 text-left hover:bg-white/[0.04] ${item.read_at ? "opacity-70" : "bg-[#72f5d1]/[0.035]"}`}>
+                <div className="flex items-start justify-between gap-3"><p className="text-xs font-medium text-slate-200">{item.title}</p>{!item.read_at && <span className="mt-1 size-1.5 shrink-0 rounded-full bg-[#72f5d1]"/>}</div>
+                <p className="mt-1 text-[11px] leading-relaxed text-slate-400">{item.message}</p>
+                <p className="mt-1.5 text-[9px] text-slate-600">{new Date(item.created_at).toLocaleString()}</p>
+              </button>
+            ))}
+          </div>
+        </aside>
+      )}
       <section className="mx-auto max-w-[1440px] px-5 pb-16 pt-6 sm:px-8 lg:ml-[256px] lg:px-10 lg:pt-9">
         <header className="hidden items-center justify-between lg:flex">
           <div className="flex items-center gap-2 text-[11.5px] text-slate-500">
@@ -472,18 +547,24 @@ export function Workspace({ userName }: { userName: string }) {
               </kbd>
             </div>
             <button
+              aria-label={`Notifications${unreadNotifications ? `, ${unreadNotifications} unread` : ""}`}
+              onClick={() => setNotificationsOpen((open) => !open)}
+              className="relative flex h-8 items-center gap-1.5 rounded-lg border border-white/[0.09] px-2.5 text-[11.5px] text-slate-300 transition hover:bg-white/[0.04]"
+            >
+              <Bell size={13} />
+              {unreadNotifications > 0 && <span className="rounded-full bg-[#72f5d1] px-1.5 py-0.5 text-[9px] font-bold text-[#04100d]">{unreadNotifications}</span>}
+            </button>
+            <button
               onClick={() => void loadProjects()}
               className="flex h-8 items-center gap-1.5 rounded-lg border border-white/[0.09] px-2.5 text-[11.5px] text-slate-300 transition hover:bg-white/[0.04]"
             >
               <RefreshCw size={13} /> Refresh
             </button>
             <a
-              href="https://github.com/Fiandriananaprime/Repo_preview"
-              target="_blank"
-              rel="noreferrer"
+              href="/api/github/install"
               className="flex h-8 items-center gap-1.5 rounded-lg border border-white/[0.09] px-2.5 text-[11.5px] text-slate-300 transition hover:bg-white/[0.04]"
             >
-              <Github size={13} /> Connect GitHub
+              <Github size={13} /> Connect GitHub App
             </a>
           </div>
         </header>
@@ -497,7 +578,7 @@ export function Workspace({ userName }: { userName: string }) {
               Projects<span className="text-slate-600">.</span>
             </h1>
             <p className="mt-1.5 max-w-lg text-[12.5px] leading-relaxed text-slate-400">
-              Import public GitHub repositories, install dependencies in isolated microVMs, and open live previews.
+              Import public or authorized private GitHub repositories, then run them in isolated microVMs with live previews.
             </p>
           </div>
           <button
@@ -549,9 +630,21 @@ export function Workspace({ userName }: { userName: string }) {
                 Public GitHub repositories imported into your account.
               </p>
             </div>
-            <span className="rounded-full border border-white/[0.08] px-2.5 py-1 text-[10px] text-slate-500">
-              {projects.length} project{projects.length === 1 ? "" : "s"}
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <select aria-label="Filter projects by preview status" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as "all" | "running" | "stopped")} className="rounded-lg border border-white/[0.08] bg-[#0a1017] px-2.5 py-1.5 text-[10px] text-slate-300 outline-none">
+                <option value="all">All statuses</option>
+                <option value="running">Running</option>
+                <option value="stopped">Stopped / idle</option>
+              </select>
+              <select aria-label="Sort projects" value={sortBy} onChange={(event) => setSortBy(event.target.value as "recent" | "name-asc" | "name-desc")} className="rounded-lg border border-white/[0.08] bg-[#0a1017] px-2.5 py-1.5 text-[10px] text-slate-300 outline-none">
+                <option value="recent">Recently imported</option>
+                <option value="name-asc">Name A–Z</option>
+                <option value="name-desc">Name Z–A</option>
+              </select>
+              <span className="rounded-full border border-white/[0.08] px-2.5 py-1 text-[10px] text-slate-500">
+                {visibleProjects.length} / {projects.length} projects
+              </span>
+            </div>
           </div>
 
           {loading ? (
@@ -578,7 +671,7 @@ export function Workspace({ userName }: { userName: string }) {
                 <Plus size={14} /> Import your first project
               </button>
               <p className="mt-4 text-[10px] text-slate-600">
-                Public repositories first · Private access needs a GitHub App
+                Public repositories work immediately · Private repositories require the GitHub App connection.
               </p>
             </div>
           ) : visibleProjects.length === 0 ? (
@@ -627,8 +720,24 @@ export function Workspace({ userName }: { userName: string }) {
                       <span>·</span>
                       Imported {new Date(project.created_at).toLocaleDateString()}
                     </div>
+                    <div className="mt-4 overflow-hidden rounded-lg border border-white/[0.07] bg-[#080d12]">
+                      {project.thumbnail_url ? (
+                        <img
+                          src={project.thumbnail_url}
+                          alt={`Latest screenshot of ${project.name}`}
+                          loading="lazy"
+                          className="aspect-[16/9] w-full object-cover object-top"
+                          onError={(event) => { event.currentTarget.style.display = "none"; }}
+                        />
+                      ) : (
+                        <div className="grid aspect-[16/9] place-items-center text-[10px] text-slate-600">
+                          A preview screenshot will appear here after the first capture.
+                        </div>
+                      )}
+                    </div>
 
                     <div className="mt-4 flex flex-wrap gap-2">
+                      <Link href={`/dashboard/projects/${project.id}`} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#72f5d1]/25 bg-[#72f5d1]/[0.06] px-2.5 text-[11px] text-[#72f5d1] transition hover:bg-[#72f5d1]/[0.12]">Manage <ChevronRight size={11} /></Link>
                       {running && session?.preview_url ? (
                         <a
                           href={session.preview_url}
@@ -876,7 +985,7 @@ export function Workspace({ userName }: { userName: string }) {
                   <h2 id="import-title" className="text-[15px] font-semibold text-white">
                     Import a repository
                   </h2>
-                  <p className="mt-0.5 text-[11.5px] text-slate-400">Paste the URL of a public GitHub repository.</p>
+                  <p className="mt-0.5 text-[11.5px] text-slate-400">Paste a public repository URL, or connect the GitHub App first for a private repository.</p>
                 </div>
               </div>
               <button

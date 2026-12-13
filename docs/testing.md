@@ -1,31 +1,32 @@
 # Testing strategy
 
-Repo Preview uses multiple test levels. Each level covers a different boundary and should remain fast enough to run in CI.
+Run the full suite with pnpm test; lint, TypeScript checks, tests and production build also run in GitHub Actions.
 
 ## Unit tests
 
-Run with pnpm test:unit.
-
-Unit tests cover deterministic functions without a database, network, browser, or sandbox. Current coverage includes GitHub repository URL normalization, path validation, traversal rejection, and project-root containment.
+Unit tests cover GitHub URL/path validation, sandbox runtime and package-manager detection, and AES-GCM environment encryption. They do not require live credentials, a database, or Vercel Sandboxes.
 
 ## Integration tests
 
-Run with pnpm test:integration.
+The Fastify API suite uses inject to verify health, security headers, CORS and unknown routes.
 
-Integration tests exercise a real application instance and its registered plugins through Fastify's HTTP injection interface. The API suite verifies the health endpoint, security headers, CORS behavior, and unknown-route handling. It does not require a listening TCP port or external services.
+Supabase integration checks should use separate authenticated users to verify that project, environment-variable and preview RLS rules cannot cross account boundaries. The atomic consume_rate_limit function should be tested with concurrent calls and rollover windows.
 
 ## End-to-end tests
 
-The API has network-level end-to-end smoke tests that start Fastify on an ephemeral TCP port and call it over HTTP. Run them with pnpm test:e2e. A full browser end-to-end suite is not configured yet. It should be added when the web application has stable test authentication and a sandbox adapter that can be replaced with a deterministic test implementation.
+The current Playwright browser E2E suite is a public Help Center smoke test; it does not yet exercise authenticated dashboard workflows. The API also has network-level HTTP smoke tests. Project console navigation, notification interactions, file upload/editing and cross-user access still need authenticated browser coverage. Preview startup, PTY, screenshots, persistent log recovery, Sandbox cleanup, private repository clone and Vercel deployment require controlled external test credentials and are not exercised by the default CI suite.
 
-The future browser suite should cover login, repository import, preview startup, terminal execution, file editing, upstream sync, and deletion.
+## Security test matrix
 
-## Contract and security tests
+- Invalid and foreign project IDs; cross-user requests to every project route.
+- Traversal, absolute paths, null bytes, symlinks and files replaced between validation and write.
+- Oversized files, uploads, request bodies, command lengths and terminal frames.
+- Rate-limit boundary and concurrency behavior in Postgres.
+- No secret values in environment GET responses, logs, HTML, or error messages.
+- GitHub App state verification, installation-token expiry, and token absence from database rows and sandbox filesystem.
+- Sandbox deny-all egress after install, sync, screenshot, and failures.
+- Preview idle expiration, cleanup idempotence, and Sandbox recreation.
 
-API contract tests should verify status codes, response shapes, validation rules, and ownership behavior for each route. Security tests should cover cross-user access, malformed identifiers, path traversal, symlink escapes, command timeouts, output limits, and untrusted repository input.
+## Known external validation
 
-The current suite covers pure input validation and Fastify HTTP integration. Sandbox-backed ownership and symlink tests still require controllable Supabase and Sandbox adapters.
-
-## CI order
-
-CI runs formatting, lint, type checking, unit and integration tests, then the production build. Fix failures in earlier stages before merging.
+The default CI has no Supabase service-role key, GitHub App private key, Vercel Sandbox credentials, or production deployment token. Tests depending on those services must use deterministic adapters or a separately secured integration environment.
