@@ -22,7 +22,7 @@ pnpm --filter @repo-preview/web dev
 pnpm --filter @repo-preview/api dev
 ```
 
-Copy `.env.example` to `.env`. Before using the project console, apply `supabase/migrations/20261213150000_project_console.sql` to the Supabase project and set the required secrets described in that file and in `docs/architecture.md`.
+Copy `.env.example` to `.env`. Before using the project, apply every SQL file under `supabase/migrations/` in filename order to your Supabase project (or use the Supabase CLI migration workflow). Then set the required secrets described in `docs/architecture.md`.
 
 ## Features
 
@@ -31,17 +31,17 @@ Copy `.env.example` to `.env`. Before using the project console, apply `supabase
 - Each imported repository runs in an isolated Vercel Sandbox universal image with Node.js and Python available.
 - Runtime detection for Node.js frameworks (Next.js, Vite, Astro, Nuxt, Angular, React Scripts, SvelteKit and Remix) plus Python FastAPI, Flask, Django, standalone scripts and static HTML; npm, pnpm, Yarn, Bun and pip.
 - Preview port detection, sandbox resource limits, source/storage limits, idle expiration and scheduled cleanup.
-- Live preview iframe and on-demand/automatic Playwright screenshots.
+- Live preview iframe with automatic screenshots after startup and periodic recapture; private Supabase Storage keeps dashboard thumbnails available after Sandbox expiry.
 - Interactive PTY terminal over an authenticated WebSocket, plus the request/response command endpoint.
 - File explorer with search, syntax-highlighted text editing, create, save, 1 MB binary upload and download.
 - Project environment variables encrypted at rest using AES-256-GCM. Values are never returned to the browser.
-- Preview stdout/stderr logs, polled by the project console.
+- Preview stdout/stderr logs, polled every 3 seconds and mirrored to an owner-scoped PostgreSQL snapshot so logs remain available after Sandbox expiry.
 - Git checkpoints and restore with a recovery branch created before reset.
-- Independent preview Sandboxes for Git branches and open pull requests.
+- Independent preview Sandboxes for Git branches and open pull requests, each with its own persistent screenshots, terminal and logs.
 - Safe fast-forward-only upstream sync; local changes block sync.
-- Authenticated prefilled Vercel project creation/deployment handoff.
+- Authenticated, prefilled Vercel Git import/deployment handoff (manual Vercel confirmation required; uncommitted Sandbox changes are not deployed).
 
-## Operational constraints
+- Dashboard notifications for preview lifecycle events, live startup-stage indicators, project search, status filters and sorting.\n\n## Operational constraints
 
 - Node.js projects use package.json and npm/pnpm/Yarn/Bun. Python projects use requirements.txt or pyproject.toml with FastAPI, Flask, Django, a main/app/server script, or static index.html. Python dependencies install in a project-local virtual environment. Other language runtimes still need dedicated adapters.
 - The main project preview and each branch/PR preview have separate Sandbox lifecycles.
