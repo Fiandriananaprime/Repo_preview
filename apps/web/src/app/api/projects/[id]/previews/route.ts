@@ -6,6 +6,7 @@ import { getGithubInstallationToken } from "@/lib/github-app";
 import { decryptEnvironmentRows, encryptEnvironmentValue } from "@/lib/env-secrets";
 import { detectRuntime } from "@/lib/runtime";
 import { allowRequest } from "@/lib/request-guard";
+import { recordPreviewUsage, writeProjectNotification } from "@/lib/project-telemetry";
 import { TERMINAL_PORT, TERMINAL_SERVER_SOURCE } from "@/lib/terminal-server-source";
 import {
   PREVIEW_IDLE_TIMEOUT_MS,
@@ -318,6 +319,15 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       terminal_token_encrypted: encryptedToken,
     });
     if (insertError) throw new Error("Could not register the branch preview.");
+    await writeProjectNotification(access.supabase, {
+      ownerId: access.userId,
+      projectId: id,
+      previewId,
+      type: "preview_started",
+      title: "Branch preview started",
+      message: `${type === "pull_request" ? "Pull request" : "Branch"} ${ref} is now running on port ${previewPort}.`,
+    });
+    await recordPreviewUsage(access.supabase, { ownerId: access.userId, projectId: id, previewId, kind: "branch", event: "started" });
 
     return NextResponse.json({
       preview: {
@@ -331,6 +341,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     await sandbox?.update({ networkPolicy: "deny-all" }).catch(() => undefined);
     await sandbox?.delete().catch(() => undefined);
     const message = error instanceof Error ? error.message : "Branch preview failed.";
+    await writeProjectNotification(access.supabase, { ownerId: access.userId, projectId: id, previewId, type: "preview_failed", title: "Branch preview failed", message });
+    await recordPreviewUsage(access.supabase, { ownerId: access.userId, projectId: id, previewId, kind: "branch", event: "failed" });
     return NextResponse.json({ error: message.slice(0, 1_000) }, { status: 502 });
   }
 }
