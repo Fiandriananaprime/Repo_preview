@@ -4,7 +4,7 @@ import { Sandbox } from "@vercel/sandbox";
 import { getOwnedProject } from "@/lib/project-sandbox";
 import { getGithubInstallationToken } from "@/lib/github-app";
 import { decryptEnvironmentRows, encryptEnvironmentValue } from "@/lib/env-secrets";
-import { detectNodeRuntime } from "@/lib/runtime";
+import { detectRuntime } from "@/lib/runtime";
 import { allowRequest } from "@/lib/request-guard";
 import { TERMINAL_PORT, TERMINAL_SERVER_SOURCE } from "@/lib/terminal-server-source";
 import {
@@ -205,13 +205,26 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     }
 
     const directory = `${SANDBOX_CWD}/${access.project.repository_name}`;
-    const manifest = await sandbox.runCommand({ cmd: "cat", args: ["package.json"], cwd: directory, timeoutMs: 5_000 });
-    if (manifest.exitCode !== 0) throw new Error("No package.json found.");
-    const listing = await sandbox.runCommand({ cmd: "find", args: [".", "-maxdepth", "1", "-type", "f", "-printf", "%f\\n"], cwd: directory, timeoutMs: 5_000 });
+    const [manifest, requirements, pyproject] = await Promise.all([
+      sandbox.runCommand({ cmd: "cat", args: ["package.json"], cwd: directory, timeoutMs: 5_000 }),
+      sandbox.runCommand({ cmd: "cat", args: ["requirements.txt"], cwd: directory, timeoutMs: 5_000 }),
+      sandbox.runCommand({ cmd: "cat", args: ["pyproject.toml"], cwd: directory, timeoutMs: 5_000 }),
+    ]);
+    const listing = await sandbox.runCommand({
+      cmd: "find",
+      args: [".", "-maxdepth", "3", "-type", "f", "-not", "-path", "./node_modules/*", "-not", "-path", "./.git/*", "-printf", "%p\\n"],
+      cwd: directory,
+      timeoutMs: 5_000,
+    });
     if (listing.exitCode !== 0) throw new Error("Could not inspect repository files.");
-    const fileNames = (await listing.stdout()).split("\n").map((name) => name.trim()).filter(Boolean);
-    const runtime = detectNodeRuntime(await manifest.stdout(), fileNames);
-    if (!runtime) throw new Error("No supported dev, preview or start script was found.");
+    const fileNames = (await listing.stdout()).split("\n").map((name) => name.trim().replace(/^\.\//, "")).filter(Boolean);
+    const runtime = detectRuntime({
+      packageJson: manifest.exitCode === 0 ? await manifest.stdout() : "",
+      requirementsText: requirements.exitCode === 0 ? await requirements.stdout() : "",
+      pyprojectText: pyproject.exitCode === 0 ? await pyproject.stdout() : "",
+      fileNames,
+    });
+    if (!runtime) throw new Error("No supported Node.js or Python project entry point was found.");
 
     const sourceSize = await sandbox.runCommand({ cmd: "du", args: ["-sm", "--exclude=.git", "."], cwd: directory, timeoutMs: 10_000 });
     const sourceSizeMb = Number((await sourceSize.stdout()).trim().split(/\s+/)[0]);
