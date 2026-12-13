@@ -13,8 +13,7 @@ export async function getProjectSandbox(projectId: string) {
 }
 
 export const repositoryNetworkPolicy = {
-  mode: "custom" as const,
-  allowedDomains: [
+  allow: [
     "github.com",
     "*.github.com",
     "*.githubusercontent.com",
