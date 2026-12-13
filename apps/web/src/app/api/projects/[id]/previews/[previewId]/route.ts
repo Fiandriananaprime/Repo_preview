@@ -37,6 +37,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       preview_port: null,
       terminal_token_encrypted: null,
       expires_at: null,
+      stopped_at: new Date().toISOString(),
     }).eq("id", previewId).eq("project_id", id);
     if (error) return NextResponse.json({ error: "Sandbox stopped but its status could not be saved." }, { status: 500 });
     return NextResponse.json({ stopped: true });
@@ -61,7 +62,15 @@ export async function DELETE(_request: Request, context: { params: Promise<{ id:
         return NextResponse.json({ error: "Could not delete this branch Sandbox." }, { status: 502 });
       }
     }
-    const { error } = await access.supabase.from("project_previews").delete().eq("id", previewId).eq("project_id", id);
+    const { error } = await access.supabase
+      .from("project_previews")
+      .delete()
+      .eq("id", previewId)
+      .eq("project_id", id);
     if (error) return NextResponse.json({ error: "Sandbox deleted but preview metadata could not be removed." }, { status: 500 });
     return NextResponse.json({ deleted: true });
+  } catch (error) {
+    console.error("Branch preview deletion failed", error);
+    return NextResponse.json({ error: "Could not delete this branch preview." }, { status: 500 });
+  }
 }
