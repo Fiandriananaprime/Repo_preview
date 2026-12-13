@@ -6,6 +6,7 @@ import { decryptEnvironmentRows, encryptEnvironmentValue } from "@/lib/env-secre
 import { detectRuntime } from "@/lib/runtime";
 import { allowRequest } from "@/lib/request-guard";
 import { getGithubInstallationToken } from "@/lib/github-app";
+import { recordPreviewUsage, writeProjectNotification } from "@/lib/project-telemetry";
 import { TERMINAL_PORT, TERMINAL_SERVER_SOURCE } from "@/lib/terminal-server-source";
 import {
   getProjectSandbox,
@@ -47,7 +48,7 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
 
   const { data: project, error: projectError } = await supabase
     .from("projects")
-    .select("id,repository_name,repository_owner,default_branch,owner_id,is_private")
+    .select("id,name,repository_name,repository_owner,default_branch,owner_id,is_private")
     .eq("id", id)
     .single();
   if (projectError || !project) return NextResponse.json({ error: "Project not found." }, { status: 404 });
@@ -274,6 +275,8 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
     }).eq("id", session.id);
     if (updateError) throw new PreviewStartupError("Preview started but its status could not be saved. Refresh the workspace.", 500);
 
+    await writeProjectNotification(supabase, { ownerId: userId, projectId: id, type: "preview_started", title: "Preview started", message: `${project.name} is now running on port ${runtimeConfig.port}.` });
+    await recordPreviewUsage(supabase, { ownerId: userId, projectId: id, kind: "main", event: "started" });
     return NextResponse.json({
       previewUrl,
       status: "running",
@@ -296,6 +299,8 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
       stopped_at: new Date().toISOString(),
       expires_at: null,
     }).eq("id", session.id);
+    await writeProjectNotification(supabase, { ownerId: userId, projectId: id, type: "preview_failed", title: "Preview failed to start", message: error instanceof Error ? error.message.slice(0, 500) : "Could not start this preview." });
+    await recordPreviewUsage(supabase, { ownerId: userId, projectId: id, kind: "main", event: "failed" });
     console.error("Preview startup failed", error);
     const status = error instanceof PreviewStartupError ? error.status : 502;
     const message = error instanceof Error && error.message
