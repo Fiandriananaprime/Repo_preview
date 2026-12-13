@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { decryptEnvironmentRows } from "@/lib/env-secrets";
-import { detectNodeRuntime } from "@/lib/runtime";
+import { detectRuntime } from "@/lib/runtime";
 import { allowRequest } from "@/lib/request-guard";
 import { getOwnedSandbox } from "@/lib/project-sandbox";
 import { PREVIEW_IDLE_TIMEOUT_MS, repositoryNetworkPolicy } from "@/lib/sandbox";
@@ -41,18 +41,26 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
 
   try {
     await access.sandbox.update({ networkPolicy: "deny-all" });
-    const manifest = await access.sandbox.runCommand({
-      cmd: "cat", args: ["package.json"], cwd: access.cwd, timeoutMs: 5_000,
-    });
-    if (manifest.exitCode !== 0) return NextResponse.json({ error: "package.json is missing." }, { status: 422 });
+    const [manifest, requirements, pyproject] = await Promise.all([
+      access.sandbox.runCommand({ cmd: "cat", args: ["package.json"], cwd: access.cwd, timeoutMs: 5_000 }),
+      access.sandbox.runCommand({ cmd: "cat", args: ["requirements.txt"], cwd: access.cwd, timeoutMs: 5_000 }),
+      access.sandbox.runCommand({ cmd: "cat", args: ["pyproject.toml"], cwd: access.cwd, timeoutMs: 5_000 }),
+    ]);
     const listing = await access.sandbox.runCommand({
-      cmd: "find", args: [".", "-maxdepth", "1", "-type", "f", "-printf", "%f\\n"],
-      cwd: access.cwd, timeoutMs: 5_000,
+      cmd: "find",
+      args: [".", "-maxdepth", "3", "-type", "f", "-not", "-path", "./node_modules/*", "-not", "-path", "./.git/*", "-printf", "%p\\n"],
+      cwd: access.cwd,
+      timeoutMs: 5_000,
     });
-    if (listing.exitCode !== 0) return NextResponse.json({ error: "Could not inspect package manager lockfiles." }, { status: 502 });
-    const files = (await listing.stdout()).split("\n").map((name) => name.trim()).filter(Boolean);
-    const runtimeConfig = detectNodeRuntime(await manifest.stdout(), files);
-    if (!runtimeConfig) return NextResponse.json({ error: "No dev, preview or start script was found." }, { status: 422 });
+    if (listing.exitCode !== 0) return NextResponse.json({ error: "Could not inspect project files." }, { status: 502 });
+    const files = (await listing.stdout()).split("\n").map((name) => name.trim().replace(/^\.\//, "")).filter(Boolean);
+    const runtimeConfig = detectRuntime({
+      packageJson: manifest.exitCode === 0 ? await manifest.stdout() : "",
+      requirementsText: requirements.exitCode === 0 ? await requirements.stdout() : "",
+      pyprojectText: pyproject.exitCode === 0 ? await pyproject.stdout() : "",
+      fileNames: files,
+    });
+    if (!runtimeConfig) return NextResponse.json({ error: "No supported Node.js or Python project entry point was found." }, { status: 422 });
 
     if (body.reinstallDependencies !== false) {
       await access.sandbox.update({ networkPolicy: repositoryNetworkPolicy });
@@ -85,7 +93,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       cmd: "bash",
       args: ["-lc", `if [ -f /tmp/repo-preview-preview.pid ]; then kill "$(cat /tmp/repo-preview-preview.pid)" 2>/dev/null || true; fi; sleep 1; nohup ${command} > /tmp/repo-preview-preview.log 2>&1 < /dev/null & echo $! > /tmp/repo-preview-preview.pid`],
       cwd: access.cwd,
-      env: { ...projectEnv, HOST: "0.0.0.0", HOSTNAME: "0.0.0.0", PORT: String(runtimeConfig.port) },
+      env: { ...projectEnv, HOST: "0.0.0.0", HOSTNAME: "0.0.0.0", PORT: String(runtimeConfig.port), ...(runtimeConfig.kind === "python" ? { PYTHONPATH: access.cwd } : {}) },
       detached: true,
       timeoutMs: 10_000,
     });
