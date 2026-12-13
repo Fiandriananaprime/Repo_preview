@@ -6,6 +6,7 @@ import { getGithubInstallationToken } from "@/lib/github-app";
 import { allowRequest } from "@/lib/request-guard";
 import { PREVIEW_PORTS, repositoryNetworkPolicy, sandboxName, SANDBOX_TIMEOUT_MS, SANDBOX_CWD } from "@/lib/sandbox";
 import { parseGitHubRepositoryUrl } from "@/lib/validation";
+import { releaseProjectImportSlot, reserveProjectImportSlot } from "@/lib/preview-reservations";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -45,13 +46,6 @@ export async function POST(request: Request) {
   const repository = parseGitHubRepositoryUrl(body.repositoryUrl);
   if (!repository) return NextResponse.json({ error: "Enter a valid https://github.com/owner/repository URL." }, { status: 400 });
 
-  const { count: projectCount, error: countError } = await auth.supabase
-    .from("projects").select("id", { count: "exact", head: true });
-  if (countError) return NextResponse.json({ error: "Could not verify your project quota." }, { status: 500 });
-  if ((projectCount ?? 0) >= 3) {
-    return NextResponse.json({ error: "The current early-access limit is 3 projects per account. Delete an existing project to import another." }, { status: 429 });
-  }
-
   let installationToken: string | null = null;
   try {
     const installation = await getGithubInstallationToken(auth.userId);
@@ -88,6 +82,15 @@ export async function POST(request: Request) {
   }
 
   const defaultBranch = metadata.default_branch || "main";
+  const reservation = await reserveProjectImportSlot(auth.supabase, 3);
+  if (!reservation.reservationId) {
+    return NextResponse.json({
+      error: reservation.error === "limit"
+        ? "The current early-access limit is 3 projects per account. Delete an existing project to import another."
+        : "Could not reserve a project slot. Apply the atomic project import reservation migration first.",
+    }, { status: reservation.error === "limit" ? 429 : 500 });
+  }
+
   const { data: project, error: insertError } = await auth.supabase
     .from("projects")
     .insert({
@@ -102,7 +105,10 @@ export async function POST(request: Request) {
     .select("id,name,repository_url,repository_owner,repository_name,default_branch,is_private,created_at")
     .single();
 
-  if (insertError || !project) return NextResponse.json({ error: "Could not save this project. Apply the project console migration and try again." }, { status: 500 });
+  if (insertError || !project) {
+    await releaseProjectImportSlot(auth.supabase, reservation.reservationId);
+    return NextResponse.json({ error: "Could not save this project. Apply the project console migration and try again." }, { status: 500 });
+  }
 
   let sandbox: Sandbox | null = null;
   try {
@@ -165,5 +171,7 @@ export async function POST(request: Request) {
     await auth.supabase.from("projects").delete().eq("id", project.id);
     console.error("Repository sandbox creation failed", error);
     return NextResponse.json({ error: "Could not create the isolated repository sandbox. Check the Vercel Sandbox configuration and try again." }, { status: 502 });
+  } finally {
+    await releaseProjectImportSlot(auth.supabase, reservation.reservationId);
   }
 }
