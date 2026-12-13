@@ -24,6 +24,8 @@ export default defineConfig({
     timeout: 120_000,
     env: {
       NEXT_PUBLIC_SITE_URL: "http://127.0.0.1:3100",
+      NEXT_PUBLIC_SUPABASE_URL: "https://repo-preview-e2e.supabase.co",
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_repo_preview_e2e_placeholder",
     },
   },
 });
