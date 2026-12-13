@@ -58,5 +58,5 @@
 - Text editing is limited to 200 KB per file; uploads and binary downloads are limited to 1 MB.
 - Screenshot capture installs/uses Playwright Chromium inside the Sandbox and requires the screenshot egress allowlist.
 - Version history is stored in local Git commits inside the Sandbox and is not a remote backup.
-- Multiple branch/PR preview schema is present; independent branch preview lifecycle and UI are not yet connected.
+- Branch and pull-request previews use separate Sandboxes, with UI controls for creation, opening, screenshots, stopping and deletion. Their PTY and logs endpoints are available; dedicated branch terminal/log panels remain a UI refinement.
 - Production deployment requires a Vercel OAuth/account connection and per-project Vercel project authorization; it is not activated by setting a global token.
