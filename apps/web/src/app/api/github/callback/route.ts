@@ -15,8 +15,12 @@ export async function GET(request: Request) {
   const expected = cookieStore.get("github_install_state")?.value ?? "";
   cookieStore.delete("github_install_state");
 
-  const safeState = Boolean(state && expected && state.length === expected.length &&
-    timingSafeEqual(Buffer.from(state), Buffer.from(expected)));
+  const stateBytes = Buffer.from(state);
+  const expectedBytes = Buffer.from(expected);
+  const safeState = /^[A-Za-z0-9_-]{43}$/.test(state) &&
+    /^[A-Za-z0-9_-]{43}$/.test(expected) &&
+    stateBytes.length === expectedBytes.length &&
+    timingSafeEqual(stateBytes, expectedBytes);
   if (!safeState || !/^\d{1,20}$/.test(installationId) || setupAction === "request") {
     return NextResponse.redirect(new URL("/dashboard?github=not-connected", url.origin));
   }
