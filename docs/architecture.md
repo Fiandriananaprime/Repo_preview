@@ -20,7 +20,7 @@
 3. Enforce project quotas and distributed request limits with a Postgres RPC.
 4. Create a named Vercel Sandbox (1 vCPU / 2 GB RAM on Vercel resource model) with restricted egress.
 5. For private repositories, clone with a short-lived GitHub installation token supplied only to the Git process environment; never persist it in the sandbox or database.
-6. Detect Node framework, package manager, start script and likely port from package.json and lockfiles.
+6. Detect Node framework, package manager, start script and likely port from package.json and lockfiles, or Python FastAPI/Flask/Django/standalone/static entry points from requirements.txt, pyproject.toml and project files.
 7. Enforce source and post-install storage limits; install dependencies with lifecycle scripts disabled.
 8. Set network egress to deny-all before running untrusted project scripts.
 9. Start the preview and an owner-token-protected WebSocket PTY. Only the application server receives project environment variables.
@@ -53,7 +53,7 @@
 
 ## Current constraints
 
-- Runtime detection currently targets Node.js package.json projects. Python and other language runtimes still need dedicated adapters.
+- Runtime detection supports Node.js package.json projects and Python projects using FastAPI, Flask, Django, standalone scripts, or static HTML. Python installs use a dedicated virtual environment; additional runtimes such as Go, Rust, Java and PHP still need adapters.
 - Terminal sessions are one interactive PTY per Sandbox with two simultaneous socket connections maximum.
 - Text editing is limited to 200 KB per file; uploads and binary downloads are limited to 1 MB.
 - Screenshot capture installs/uses Playwright Chromium inside the Sandbox and requires the screenshot egress allowlist.
