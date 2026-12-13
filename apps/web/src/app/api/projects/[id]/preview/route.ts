@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { Sandbox } from "@vercel/sandbox";
 import { createClient } from "@/lib/supabase/server";
 import { decryptEnvironmentRows, encryptEnvironmentValue } from "@/lib/env-secrets";
-import { detectNodeRuntime } from "@/lib/runtime";
+import { detectRuntime } from "@/lib/runtime";
 import { allowRequest } from "@/lib/request-guard";
 import { getGithubInstallationToken } from "@/lib/github-app";
 import { TERMINAL_PORT, TERMINAL_SERVER_SOURCE } from "@/lib/terminal-server-source";
@@ -173,19 +173,30 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
     await sandbox.extendTimeout(SANDBOX_TIMEOUT_MS);
     await sandbox.update({ networkPolicy: "deny-all" });
     const projectDirectory = `${SANDBOX_CWD}/${project.repository_name}`;
-    const manifestResult = await sandbox.runCommand({
-      cmd: "cat", args: ["package.json"], cwd: projectDirectory, timeoutMs: 5_000,
-    });
-    if (manifestResult.exitCode !== 0) {
-      throw new PreviewStartupError("No package.json was found. This preview currently supports Node.js repositories.", 422);
-    }
+    const [manifestResult, requirementsResult, pyprojectResult] = await Promise.all([
+      sandbox.runCommand({ cmd: "cat", args: ["package.json"], cwd: projectDirectory, timeoutMs: 5_000 }),
+      sandbox.runCommand({ cmd: "cat", args: ["requirements.txt"], cwd: projectDirectory, timeoutMs: 5_000 }),
+      sandbox.runCommand({ cmd: "cat", args: ["pyproject.toml"], cwd: projectDirectory, timeoutMs: 5_000 }),
+    ]);
 
     const listing = await sandbox.runCommand({
-      cmd: "find", args: [".", "-maxdepth", "1", "-type", "f", "-printf", "%f\\n"],
-      cwd: projectDirectory, timeoutMs: 5_000,
+      cmd: "find",
+      args: [".", "-maxdepth", "3", "-type", "f", "-not", "-path", "./node_modules/*", "-not", "-path", "./.git/*", "-printf", "%p\\n"],
+      cwd: projectDirectory,
+      timeoutMs: 5_000,
     });
     if (listing.exitCode !== 0) throw new PreviewStartupError("Could not inspect the repository root.", 502);
-    const fileNames = (await listing.stdout()).split("\n").map((name) => name.trim()).filter(Boolean);
+    const fileNames = (await listing.stdout()).split("\n").map((name) => name.trim().replace(/^\.\//, "")).filter(Boolean);
+    const runtimeConfig = detectRuntime({
+      packageJson: manifestResult.exitCode === 0 ? await manifestResult.stdout() : "",
+      requirementsText: requirementsResult.exitCode === 0 ? await requirementsResult.stdout() : "",
+      pyprojectText: pyprojectResult.exitCode === 0 ? await pyprojectResult.stdout() : "",
+      fileNames,
+    });
+    if (!runtimeConfig) {
+      throw new PreviewStartupError("No supported Node.js or Python project entry point was found.", 422);
+    }
+
     const sourceSize = await sandbox.runCommand({ cmd: "du", args: ["-sm", "--exclude=.git", "."], cwd: projectDirectory, timeoutMs: 10_000 });
     const sourceSizeMb = Number((await sourceSize.stdout()).trim().split(/\s+/)[0]);
     const sourceLimitMb = positiveSandboxLimit("MAX_PROJECT_SOURCE_MB", 250, 1000);
