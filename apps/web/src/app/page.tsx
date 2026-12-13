@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, ArrowUpRight, Check, ChevronRight, Code2, Github, GitBranch, Layers3, Play, ShieldCheck, Sparkles, TerminalSquare } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Check, ChevronRight, Code2, Github, GitBranch, Play, ShieldCheck, Sparkles, TerminalSquare } from "lucide-react";
 
 const steps = [
   { number: "01", title: "Connect a repository", text: "Paste a GitHub URL. Repo Preview inspects the project structure and detects its package manager." },
