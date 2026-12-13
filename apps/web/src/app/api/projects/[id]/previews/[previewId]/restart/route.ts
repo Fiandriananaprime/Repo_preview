@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
+import { readBoundedJson } from "@/lib/read-bounded-json";
 import { Sandbox } from "@vercel/sandbox";
 import { decryptEnvironmentRows, decryptEnvironmentValue, encryptEnvironmentValue } from "@/lib/env-secrets";
 import { detectRuntime } from "@/lib/runtime";
@@ -32,8 +33,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     return NextResponse.json({ error: "Too many branch preview restart requests." }, { status: 429 });
   }
 
-  let body: { reinstallDependencies?: unknown } = {};
-  try { body = await request.json(); } catch { /* An empty body requests a normal process restart. */ }
+  const parsed = await readBoundedJson<{ reinstallDependencies?: unknown }>(request, 8_192);
+  if (!parsed.ok && parsed.reason === "too_large") return NextResponse.json({ error: "Request body is too large." }, { status: 413 });
+  const body = parsed.ok ? parsed.data : {};
   if (body.reinstallDependencies !== undefined && typeof body.reinstallDependencies !== "boolean") {
     return NextResponse.json({ error: "reinstallDependencies must be a boolean." }, { status: 400 });
   }
