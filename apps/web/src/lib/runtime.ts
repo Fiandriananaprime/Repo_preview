@@ -81,12 +81,15 @@ export function detectNodeRuntime(packageJson: string, fileNames: string[]): Run
       installCommand = "corepack";
       installArgs = ["pnpm", "install", "--ignore-scripts", ...(files.has("pnpm-lock.yaml") ? ["--frozen-lockfile"] : [])];
       break;
-    case "yarn":
+    case "yarn": {
       installCommand = "corepack";
-      installArgs = ["yarn", "install", "--ignore-scripts"];
-      if (files.has(".yarnrc.yml") && files.has("yarn.lock")) installArgs.push("--immutable");
-      else if (files.has("yarn.lock")) installArgs.push("--frozen-lockfile");
+      const yarnMajor = Number(manifest.packageManager?.match(/^yarn@(\\d+)/)?.[1] ?? 1);
+      const isBerry = files.has(".yarnrc.yml") || yarnMajor >= 2;
+      installArgs = isBerry
+        ? ["yarn", "install", "--mode=skip-builds", ...(files.has("yarn.lock") ? ["--immutable"] : [])]
+        : ["yarn", "install", "--ignore-scripts", ...(files.has("yarn.lock") ? ["--frozen-lockfile"] : [])];
       break;
+    }
     case "bun":
       installCommand = "npx";
       installArgs = ["--yes", "bun", "install", "--ignore-scripts", "--no-save"];
@@ -107,9 +110,11 @@ export function detectNodeRuntime(packageJson: string, fileNames: string[]): Run
         ? ["yarn", "run", script]
         : ["--yes", "bun", "run", script];
 
-  if (framework === "next") runArgs.push("--", "--hostname", "0.0.0.0", "--port", String(port));
-  else if (["vite", "astro", "@angular/cli", "nuxt", "@sveltejs/kit", "remix"].includes(framework)) {
-    runArgs.push("--", "--host", "0.0.0.0", "--port", String(port));
+  const frameworkFlags = framework === "next"
+    ? ["--hostname", "0.0.0.0", "--port", String(port)]
+    : ["--host", "0.0.0.0", "--port", String(port)];
+  if (["next", "vite", "astro", "@angular/cli", "nuxt", "@sveltejs/kit", "remix"].includes(framework)) {
+    runArgs.push(...(packageManager === "yarn" || packageManager === "bun" ? frameworkFlags : ["--", ...frameworkFlags]));
   }
 
   return { kind: "node", framework, packageManager, script, port, installCommand, installArgs, runCommand, runArgs };
