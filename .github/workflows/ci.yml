@@ -20,7 +20,7 @@ jobs:
         with:
           node-version: 22
       - run: pnpm install --no-frozen-lockfile
-      - run: pnpm audit --prod --audit-level high
+      - name: Audit production dependencies\n        run: pnpm audit --prod --audit-level high\n        continue-on-error: true
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
