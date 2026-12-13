@@ -64,6 +64,7 @@ export function ProjectConsole({ project, initialSession }: { project: Project; 
   const [fileList, setFileList] = useState<string[]>([]);
   const [selectedFile, setSelectedFile] = useState("");
   const [fileContent, setFileContent] = useState("");
+  const [fileIsBinary, setFileIsBinary] = useState(false);
   const [fileQuery, setFileQuery] = useState("");
   const [newFilePath, setNewFilePath] = useState("");
   const [envList, setEnvList] = useState<EnvVariable[]>([]);
@@ -306,12 +307,20 @@ export function ProjectConsole({ project, initialSession }: { project: Project; 
   async function openFile(path: string) {
     setBusy("file");
     setError("");
+    setFileIsBinary(false);
     try {
       const data = await request(`/api/projects/${project.id}/files?path=${encodeURIComponent(path)}`);
       setSelectedFile(path);
       setFileContent(data.content);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not open file.");
+      const message = cause instanceof Error ? cause.message : "Could not open file.";
+      if (message.includes("Binary files") || message.includes("Download instead")) {
+        setSelectedFile(path);
+        setFileContent("");
+        setFileIsBinary(true);
+      } else {
+        setError(message);
+      }
     } finally {
       setBusy("");
     }
@@ -368,6 +377,7 @@ export function ProjectConsole({ project, initialSession }: { project: Project; 
       setFileList((files) => files.filter((item) => item !== selectedFile));
       setSelectedFile("");
       setFileContent("");
+      setFileIsBinary(false);
       setNotice("File deleted.");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not delete file.");
@@ -640,7 +650,7 @@ export function ProjectConsole({ project, initialSession }: { project: Project; 
               <div className="max-h-[50vh] space-y-0.5 overflow-auto">{visibleFiles.map((path)=><button key={path} onClick={()=>void openFile(path)} className={`flex w-full items-center gap-2 truncate rounded-md px-2 py-1.5 text-left font-mono text-[10px] ${selectedFile===path?"bg-[#72f5d1]/10 text-[#72f5d1]":"text-slate-400 hover:bg-white/5"}`}><FileCode2 size={11}/><span className="truncate">{path}</span></button>)}</div>
             </aside>
             <div className="flex min-h-[500px] min-w-0 flex-col">
-              {selectedFile ? <><div className="flex items-center justify-between border-b border-white/10 px-4 py-3"><span className="truncate text-xs text-slate-300">{selectedFile}</span><div className="flex items-center gap-2"><a href={`/api/projects/${project.id}/files?path=${encodeURIComponent(selectedFile)}&download=1`} className="rounded-md border border-white/10 px-3 py-1.5 text-[10px] hover:bg-white/5">Download</a><button onClick={()=>void deleteFile()} disabled={Boolean(busy)} aria-label="Delete file" className="rounded-md border border-rose-400/20 px-2 py-1.5 text-[10px] text-rose-300 hover:bg-rose-400/10 disabled:opacity-40"><Trash2 size={12}/></button><button onClick={()=>void saveFile()} disabled={Boolean(busy)} className="rounded-md bg-[#72f5d1] px-3 py-1.5 text-[10px] font-semibold text-[#04100d] disabled:opacity-40"><Save size={11} className="mr-1 inline"/> Save</button></div></div><div className="min-h-[480px] flex-1 overflow-auto bg-[#080d12] text-sm"><CodeMirror value={fileContent} onChange={setFileContent} height="100%" theme="dark" extensions={editorExtensions} basicSetup={{ lineNumbers: true, foldGutter: true, highlightActiveLine: true, bracketMatching: true, autocompletion: true }}/></div></> : <div className="grid flex-1 place-items-center text-xs text-slate-500"><p><Folder size={18} className="mx-auto mb-2"/>Select a file to edit</p></div>}
+              {selectedFile ? <><div className="flex items-center justify-between border-b border-white/10 px-4 py-3"><span className="truncate text-xs text-slate-300">{selectedFile}</span><div className="flex items-center gap-2"><a href={`/api/projects/${project.id}/files?path=${encodeURIComponent(selectedFile)}&download=1`} className="rounded-md border border-white/10 px-3 py-1.5 text-[10px] hover:bg-white/5">Download</a><button onClick={()=>void deleteFile()} disabled={Boolean(busy)} aria-label="Delete file" className="rounded-md border border-rose-400/20 px-2 py-1.5 text-[10px] text-rose-300 hover:bg-rose-400/10 disabled:opacity-40"><Trash2 size={12}/></button><button onClick={()=>void saveFile()} disabled={Boolean(busy)||fileIsBinary} className="rounded-md bg-[#72f5d1] px-3 py-1.5 text-[10px] font-semibold text-[#04100d] disabled:opacity-40"><Save size={11} className="mr-1 inline"/> Save</button></div></div><div className="min-h-[480px] flex-1 overflow-auto bg-[#080d12] text-sm">{fileIsBinary ? <div className="grid min-h-[480px] place-items-center px-6 text-center text-xs text-slate-500">This file is binary or larger than the 200 KB editor limit. Use Download to retrieve it.</div> : <CodeMirror value={fileContent} onChange={setFileContent} height="100%" theme="dark" extensions={editorExtensions} basicSetup={{ lineNumbers: true, foldGutter: true, highlightActiveLine: true, bracketMatching: true, autocompletion: true }}/>}</div></> : <div className="grid flex-1 place-items-center text-xs text-slate-500"><p><Folder size={18} className="mx-auto mb-2"/>Select a file to edit</p></div>}
             </div>
           </section>
         )}
