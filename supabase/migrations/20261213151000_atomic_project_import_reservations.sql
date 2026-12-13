@@ -70,5 +70,5 @@ $$;
 
 revoke all on function public.reserve_project_import_slot(uuid, integer) from public, anon;
 revoke all on function public.release_project_import_slot(uuid) from public, anon;
-grant execute on function public.reserve_project_import_slot(integer) to authenticated;
+grant execute on function public.reserve_project_import_slot(uuid, integer) to authenticated;
 grant execute on function public.release_project_import_slot(uuid) to authenticated;
