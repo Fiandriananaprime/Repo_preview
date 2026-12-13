@@ -4,6 +4,13 @@
 alter table if exists public.sandbox_sessions
   add column if not exists preview_port integer;
 
+alter table if exists public.sandbox_sessions
+  drop constraint if exists sandbox_sessions_status_check;
+
+alter table if exists public.sandbox_sessions
+  add constraint sandbox_sessions_status_check
+  check (status in ('starting', 'running', 'stopping', 'stopped', 'failed', 'expired'));
+
 create table if not exists public.project_environment_variables (
   id uuid primary key default gen_random_uuid(),
   project_id uuid not null references public.projects(id) on delete cascade,
@@ -55,20 +62,22 @@ create table if not exists public.api_rate_limits (
 
 alter table public.api_rate_limits enable row level security;
 
+drop function if exists public.consume_rate_limit(text, integer, integer);
+
 create or replace function public.consume_rate_limit(
+  p_user_id uuid,
   p_bucket text,
   p_limit integer,
   p_window_seconds integer
 ) returns boolean
 language plpgsql
-security definer
+security invoker
 set search_path = public
 as $$
 declare
   v_count integer;
-  v_user_id uuid := auth.uid();
 begin
-  if v_user_id is null
+  if p_user_id is null
     or p_bucket is null
     or length(p_bucket) < 1
     or length(p_bucket) > 64
@@ -80,7 +89,7 @@ begin
   end if;
 
   insert into public.api_rate_limits (user_id, bucket, request_count, window_started_at)
-  values (v_user_id, p_bucket, 1, now())
+  values (p_user_id, p_bucket, 1, now())
   on conflict (user_id, bucket) do update
     set request_count = case
       when api_rate_limits.window_started_at + make_interval(secs => p_window_seconds) <= now() then 1
@@ -95,6 +104,10 @@ begin
   return v_count <= p_limit;
 end;
 $$;
+
+revoke all on function public.consume_rate_limit(uuid, text, integer, integer) from public, anon, authenticated;
+grant execute on function public.consume_rate_limit(uuid, text, integer, integer) to service_role;
+
 
 revoke all on function public.consume_rate_limit(text, integer, integer) from public;
 grant execute on function public.consume_rate_limit(text, integer, integer) to authenticated;
