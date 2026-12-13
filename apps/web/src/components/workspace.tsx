@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { Box, Clock3, Code2, Github, GitBranch, LogOut, Play, Plus, RefreshCw, ShieldCheck, Square, TerminalSquare, X, ExternalLink, AlertCircle, Trash2 } from "lucide-react";
 
@@ -85,7 +86,7 @@ export function Workspace({userName}:{userName:string}) {
  }
  return <main className="min-h-screen">
   <aside className="fixed inset-y-0 left-0 z-20 hidden w-[248px] border-r border-white/[0.07] bg-[#090d13]/90 px-5 py-6 backdrop-blur-xl lg:flex lg:flex-col">
-   <a href="/" className="flex items-center gap-3 px-1"><img src="/logo.svg" alt="Repo Preview" width="36" height="36"/><span className="text-[15px] font-semibold">repo<span className="text-[#72f5d1]">preview</span></span><span className="ml-auto rounded-md border border-white/10 px-1.5 py-0.5 text-[9px] text-slate-500">BETA</span></a>
+   <Link href="/" className="flex items-center gap-3 px-1"><img src="/logo.svg" alt="Repo Preview" width="36" height="36"/><span className="text-[15px] font-semibold">repo<span className="text-[#72f5d1]">preview</span></span><span className="ml-auto rounded-md border border-white/10 px-1.5 py-0.5 text-[9px] text-slate-500">BETA</span></Link>
    <p className="mb-3 mt-11 px-2 text-[10px] font-semibold uppercase tracking-[.18em] text-slate-600">Workspace</p>
    <nav className="space-y-1"><a className="flex items-center gap-3 rounded-lg bg-white/[0.07] px-3 py-2.5 text-sm text-white" href="#"><Box size={16} className="text-[#72f5d1]"/>Projects <span className="ml-auto text-xs text-slate-500">{projects.length}</span></a><a className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-slate-400" href="#projects"><Clock3 size={16}/>Recent</a></nav>
    <div className="mt-auto rounded-xl border border-white/[0.08] bg-white/[0.025] p-3.5"><div className="mb-2 flex items-center gap-2 text-xs font-medium text-slate-300"><ShieldCheck size={14} className="text-[#72f5d1]"/>Isolated execution</div><p className="text-[11px] leading-relaxed text-slate-500">Repository commands run in dedicated Vercel Sandbox microVMs.</p></div>

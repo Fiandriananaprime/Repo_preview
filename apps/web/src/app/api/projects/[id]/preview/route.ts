@@ -47,7 +47,7 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
     const args = ["run", scriptName];
     if (isNext) args.push("--", "--hostname", "0.0.0.0", "--port", String(PREVIEW_PORT));
     else if (isVite || isAstro) args.push("--", "--host", "0.0.0.0", "--port", String(PREVIEW_PORT));
-    const command = await sandbox.runCommand({
+    await sandbox.runCommand({
       cmd: "npm",
       args,
       cwd: SANDBOX_CWD,
