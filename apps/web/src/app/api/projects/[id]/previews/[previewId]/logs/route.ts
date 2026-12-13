@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { Sandbox } from "@vercel/sandbox";
 import { getOwnedProject } from "@/lib/project-sandbox";
+import { allowRequest } from "@/lib/request-guard";
 import { PREVIEW_IDLE_TIMEOUT_MS, SANDBOX_TIMEOUT_MS } from "@/lib/sandbox";
 
 export const runtime = "nodejs";
@@ -27,6 +28,7 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
   const { id, previewId } = await context.params;
   const access = await getBranchLogContext(id, previewId);
   if ("error" in access) return NextResponse.json({ error: access.error }, { status: access.status });
+  if (!(await allowRequest(access.userId, "branch-logs-read", 30, 60_000))) return NextResponse.json({ error: "Too many log requests." }, { status: 429 });
 
   const { data: stored } = await access.supabase
     .from("branch_preview_logs")
@@ -69,6 +71,7 @@ export async function DELETE(_request: Request, context: { params: Promise<{ id:
   const { id, previewId } = await context.params;
   const access = await getBranchLogContext(id, previewId);
   if ("error" in access) return NextResponse.json({ error: access.error }, { status: access.status });
+  if (!(await allowRequest(access.userId, "branch-logs-clear", 5, 60_000))) return NextResponse.json({ error: "Too many log clear requests." }, { status: 429 });
 
   const { error } = await access.supabase
     .from("branch_preview_logs")
