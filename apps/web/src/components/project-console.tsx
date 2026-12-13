@@ -1,5 +1,6 @@
-import "@xterm/xterm/css/xterm.css";
 "use client";
+
+import "@xterm/xterm/css/xterm.css";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
