@@ -98,3 +98,65 @@ $$;
 
 revoke all on function public.consume_rate_limit(text, integer, integer) from public;
 grant execute on function public.consume_rate_limit(text, integer, integer) to authenticated;
+
+-- GitHub App installation ownership. Private repository tokens are created on demand
+-- and are never stored in the database.
+create table if not exists public.github_app_installations (
+  owner_id uuid primary key references auth.users(id) on delete cascade,
+  installation_id text not null unique,
+  account_login text not null,
+  account_type text not null default 'User',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+alter table public.github_app_installations enable row level security;
+
+drop policy if exists "Users manage their GitHub App installation" on public.github_app_installations;
+create policy "Users manage their GitHub App installation"
+on public.github_app_installations
+for all
+to authenticated
+using (owner_id = auth.uid())
+with check (owner_id = auth.uid());
+
+-- A project's additional branch / pull-request previews have independent lifecycles.
+create table if not exists public.project_previews (
+  id uuid primary key default gen_random_uuid(),
+  project_id uuid not null references public.projects(id) on delete cascade,
+  owner_id uuid not null references auth.users(id) on delete cascade,
+  preview_key text not null,
+  source_ref text not null,
+  source_type text not null default 'branch',
+  sandbox_name text not null unique,
+  preview_url text,
+  preview_port integer,
+  status text not null default 'stopped',
+  expires_at timestamptz,
+  terminal_token_encrypted text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint project_previews_source_type_check check (source_type in ('branch', 'pull_request')),
+  constraint project_previews_key_unique unique (project_id, preview_key)
+);
+
+alter table public.project_previews enable row level security;
+
+drop policy if exists "Project owners manage their previews" on public.project_previews;
+create policy "Project owners manage their previews"
+on public.project_previews
+for all
+to authenticated
+using (
+  owner_id = auth.uid()
+  and exists (select 1 from public.projects p where p.id = project_id and p.owner_id = auth.uid())
+)
+with check (
+  owner_id = auth.uid()
+  and exists (select 1 from public.projects p where p.id = project_id and p.owner_id = auth.uid())
+);
+
+create index if not exists project_previews_project_updated_idx
+  on public.project_previews(project_id, updated_at desc);
+create index if not exists project_previews_owner_status_idx
+  on public.project_previews(owner_id, status);
