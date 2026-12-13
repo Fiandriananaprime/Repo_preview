@@ -137,7 +137,7 @@ export async function resolveProjectDirectory(
 }
 
 
-const SAFE_PROJECT_FS_SCRIPT = String.raw`const fs = require("node:fs");
+export const SAFE_PROJECT_FS_SCRIPT = String.raw`const fs = require("node:fs");
 const c = fs.constants;
 const [root, operation, relativePath, dataPath, maxBytesRaw] = process.argv.slice(2);
 const parts = relativePath.split("/");
