@@ -59,7 +59,7 @@ describe("safeProjectPath", () => {
     null,
     123,
     "a".repeat(501),
-    "src\\0file",
+    "src\u0000file",
   ])("rejects unsafe path %s", (input) => {
     expect(safeProjectPath(input)).toBeNull();
   });
