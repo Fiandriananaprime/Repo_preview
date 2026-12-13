@@ -56,7 +56,6 @@ Sandbox lifecycle operations require the Vercel Sandbox environment and credenti
 
 ## Quality checks
 
-    pnpm format:check
     pnpm lint
     pnpm typecheck
     pnpm test:unit
