@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getOwnedSandbox } from "@/lib/project-sandbox";
-import { screenshotNetworkPolicy } from "@/lib/sandbox";
+import { PREVIEW_IDLE_TIMEOUT_MS, screenshotNetworkPolicy } from "@/lib/sandbox";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -41,7 +41,7 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
     const install = await access.sandbox.runCommand({
       cmd: "npx",
       args: ["--yes", "playwright", "install", "chromium"],
-      timeoutMs: 40_000,
+      timeoutMs: 28_000,
     });
     if (install.exitCode !== 0) {
       return NextResponse.json({ error: "Could not prepare Chromium in this sandbox. Check the sandbox network policy and try again." }, { status: 502 });
@@ -57,7 +57,7 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
         `http://127.0.0.1:${port}`,
         SCREENSHOT_PATH,
       ],
-      timeoutMs: 35_000,
+      timeoutMs: 25_000,
     });
     if (capture.exitCode !== 0) {
       return NextResponse.json({ error: (await capture.stderr()).slice(-1_500) || "The preview could not be captured." }, { status: 502 });
@@ -66,7 +66,9 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
     if (!image || image.byteLength > 4 * 1024 * 1024) {
       return NextResponse.json({ error: "Screenshot is empty or exceeds the 4 MB limit." }, { status: 502 });
     }
-    return NextResponse.json({ captured: true, bytes: image.byteLength, capturedAt: new Date().toISOString() });
+    const expiresAt = new Date(Date.now() + PREVIEW_IDLE_TIMEOUT_MS).toISOString();
+    await access.supabase.from("sandbox_sessions").update({ expires_at: expiresAt }).eq("id", access.session.id);
+    return NextResponse.json({ captured: true, bytes: image.byteLength, capturedAt: new Date().toISOString(), expiresAt });
   } catch {
     return NextResponse.json({ error: "Screenshot capture failed. Verify that the preview is reachable and Chromium can start." }, { status: 502 });
   } finally {
