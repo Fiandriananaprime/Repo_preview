@@ -1,3 +1,4 @@
+import "@xterm/xterm/css/xterm.css";
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
