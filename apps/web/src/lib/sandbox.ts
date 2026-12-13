@@ -61,6 +61,9 @@ export const repositoryNetworkPolicy = {
     "*.yarnpkg.com",
     "nodejs.org",
     "*.nodejs.org",
+    "pypi.org",
+    "*.pypi.org",
+    "files.pythonhosted.org",
   ],
 };
 
