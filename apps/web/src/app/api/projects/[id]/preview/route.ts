@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { decryptEnvironmentRows, encryptEnvironmentValue } from "@/lib/env-secrets";
 import { detectNodeRuntime } from "@/lib/runtime";
 import { allowRequest } from "@/lib/request-guard";
+import { getGithubInstallationToken } from "@/lib/github-app";
 import { TERMINAL_PORT, TERMINAL_SERVER_SOURCE } from "@/lib/terminal-server-source";
 import {
   getProjectSandbox,
@@ -37,7 +38,7 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
 
   const { data: project, error: projectError } = await supabase
     .from("projects")
-    .select("id,repository_name,repository_owner,default_branch,owner_id")
+    .select("id,repository_name,repository_owner,default_branch,owner_id,is_private")
     .eq("id", id)
     .single();
   if (projectError || !project) return NextResponse.json({ error: "Project not found." }, { status: 404 });
@@ -87,22 +88,48 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
     try {
       sandbox = await getProjectSandbox(id);
     } catch {
-      sandbox = await Sandbox.create({
+      const config = {
         name: sandboxName(id),
         image: "vercel/sandbox/node:22",
-        source: {
-          type: "git",
-          url: `https://github.com/${project.repository_owner}/${project.repository_name}.git`,
-          revision: project.default_branch,
-          depth: 1,
-        },
         ports: PREVIEW_PORTS,
         networkPolicy: repositoryNetworkPolicy,
         persistent: true,
         timeout: SANDBOX_TIMEOUT_MS,
-        resources: { vcpus: 1 },
+        resources: { vcpus: 1 as const },
         tags: { app: "repo-preview", projectId: id, ownerId: userId },
-      });
+      };
+      if (project.is_private) {
+        const installation = await getGithubInstallationToken(supabase, userId);
+        if (!installation?.token) return NextResponse.json({ error: "Reconnect the GitHub App to recreate this private repository Sandbox." }, { status: 403 });
+        sandbox = await Sandbox.create(config);
+        const basic = Buffer.from(`x-access-token:${installation.token}`).toString("base64");
+        const clone = await sandbox.runCommand({
+          cmd: "git",
+          args: ["clone", "--depth=1", "--branch", project.default_branch, `https://github.com/${project.repository_owner}/${project.repository_name}.git`, `${SANDBOX_CWD}/${project.repository_name}`],
+          cwd: SANDBOX_CWD,
+          env: {
+            GIT_TERMINAL_PROMPT: "0",
+            GIT_CONFIG_COUNT: "1",
+            GIT_CONFIG_KEY_0: "http.https://github.com/.extraheader",
+            GIT_CONFIG_VALUE_0: `AUTHORIZATION: basic ${basic}`,
+          },
+          timeoutMs: 60_000,
+        });
+        if (clone.exitCode !== 0) {
+          await sandbox.delete().catch(() => undefined);
+          return NextResponse.json({ error: "Could not clone the private repository. Verify the GitHub App installation permissions." }, { status: 502 });
+        }
+      } else {
+        sandbox = await Sandbox.create({
+          ...config,
+          source: {
+            type: "git",
+            url: `https://github.com/${project.repository_owner}/${project.repository_name}.git`,
+            revision: project.default_branch,
+            depth: 1,
+          },
+        });
+      }
     }
 
     await sandbox.update({ networkPolicy: repositoryNetworkPolicy, resources: { vcpus: 1 }, timeout: SANDBOX_TIMEOUT_MS, ports: PREVIEW_PORTS });
@@ -120,6 +147,12 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
     });
     if (listing.exitCode !== 0) return NextResponse.json({ error: "Could not inspect the repository root." }, { status: 502 });
     const fileNames = (await listing.stdout()).split("\n").map((name) => name.trim()).filter(Boolean);
+    const sourceSize = await sandbox.runCommand({ cmd: "du", args: ["-sm", "--exclude=.git", "."], cwd: projectDirectory, timeoutMs: 10_000 });
+    const sourceSizeMb = Number((await sourceSize.stdout()).trim().split(/\\s+/)[0]);
+    const sourceLimitMb = Number(process.env.MAX_PROJECT_SOURCE_MB ?? 250);
+    if (sourceSize.exitCode !== 0 || !Number.isFinite(sourceSizeMb) || sourceSizeMb > sourceLimitMb) {
+      return NextResponse.json({ error: `Repository exceeds the ${sourceLimitMb} MB source size limit.` }, { status: 413 });
+    }
     const runtimeConfig = detectNodeRuntime(await manifestResult.stdout(), fileNames);
     if (!runtimeConfig) {
       return NextResponse.json({ error: "No supported dev, preview, or start script was found in package.json." }, { status: 422 });
@@ -138,6 +171,13 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
     }
 
     await sandbox.update({ networkPolicy: "deny-all" });
+    const diskUsage = await sandbox.runCommand({ cmd: "du", args: ["-sm", "--exclude=.git", "."], cwd: projectDirectory, timeoutMs: 10_000 });
+    const diskUsageMb = Number((await diskUsage.stdout()).trim().split(/\\s+/)[0]);
+    const storageLimitMb = Number(process.env.MAX_SANDBOX_STORAGE_MB ?? 1024);
+    if (diskUsage.exitCode !== 0 || !Number.isFinite(diskUsageMb) || diskUsageMb > storageLimitMb) {
+      return NextResponse.json({ error: `Installed project exceeds the ${storageLimitMb} MB sandbox storage limit.` }, { status: 413 });
+    }
+
     const launchCommand = [runtimeConfig.runCommand, ...runtimeConfig.runArgs].map(shellQuote).join(" ");
     const launchScript = `mkdir -p /tmp && nohup ${launchCommand} > /tmp/repo-preview-preview.log 2>&1 < /dev/null &`;
     await sandbox.runCommand({
