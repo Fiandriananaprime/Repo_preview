@@ -13,6 +13,7 @@ import {
   getProjectSandbox,
   PREVIEW_IDLE_TIMEOUT_MS,
   PREVIEW_PORTS,
+  maxActivePreviewsPerUser,
   positiveSandboxLimit,
   repositoryNetworkPolicy,
   sandboxName,
