@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { readBoundedJson } from "@/lib/read-bounded-json";
-import { getOwnedSandbox, resolveProjectPath, safeProjectPath } from "@/lib/project-sandbox";
+import { getOwnedSandbox, safeProjectPath, writeProjectFile } from "@/lib/project-sandbox";
 
 export const runtime = "nodejs";
 export const maxDuration = 20;
@@ -28,12 +28,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   }
 
   try {
-    const resolved = await resolveProjectPath(access.sandbox, access.cwd, path);
-    if (!resolved) return NextResponse.json({ error: "File path is outside the project." }, { status: 400 });
-    const parent = resolved.slice(0, resolved.lastIndexOf("/"));
-    const mkdir = await access.sandbox.runCommand({ cmd: "mkdir", args: ["-p", "--", parent], timeoutMs: 5_000 });
-    if (mkdir.exitCode !== 0) return NextResponse.json({ error: "Could not create the destination folder." }, { status: 500 });
-    await access.sandbox.writeFiles([{ path: resolved, content }]);
+    const uploaded = await writeProjectFile(access.sandbox, access.cwd, path, content, false, MAX_UPLOAD_BYTES);
+    if (!uploaded) return NextResponse.json({ error: "Destination is not a safe regular file path." }, { status: 400 });
     return NextResponse.json({ uploaded: true, path, bytes: content.byteLength }, { status: 201 });
   } catch {
     return NextResponse.json({ error: "Could not upload this file." }, { status: 500 });
