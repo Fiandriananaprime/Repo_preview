@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readBoundedJson } from "@/lib/read-bounded-json";
 import { getOwnedProject } from "@/lib/project-sandbox";
 import { encryptEnvironmentValue, validateEnvironmentVariables } from "@/lib/env-secrets";
 
@@ -24,8 +25,9 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
   const access = await getOwnedProject(id);
   if ("error" in access) return NextResponse.json({ error: access.error }, { status: access.status });
 
-  let body: { variables?: unknown };
-  try { body = await request.json(); } catch { return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 }); }
+  const parsed = await readBoundedJson<{ variables?: unknown }>(request, 700000);
+  if (!parsed.ok) return NextResponse.json({ error: parsed.reason === "too_large" ? "Request body is too large." : "Invalid JSON body." }, { status: parsed.reason === "too_large" ? 413 : 400 });
+  const body = parsed.data;
   const variables = validateEnvironmentVariables(body.variables);
   if (!variables || Object.keys(variables).length === 0) {
     return NextResponse.json({ error: "Provide up to 64 valid environment variables. Names must use letters, digits and underscores." }, { status: 400 });
