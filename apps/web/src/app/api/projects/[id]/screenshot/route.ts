@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getOwnedSandbox } from "@/lib/project-sandbox";
-import { PREVIEW_IDLE_TIMEOUT_MS, screenshotNetworkPolicy } from "@/lib/sandbox";
+import { PREVIEW_IDLE_TIMEOUT_MS, SANDBOX_TIMEOUT_MS, screenshotNetworkPolicy } from "@/lib/sandbox";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -12,6 +12,7 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
   const access = await getOwnedSandbox(id);
   if ("error" in access) return NextResponse.json({ error: access.error }, { status: access.status });
   try {
+    await access.sandbox.extendTimeout(SANDBOX_TIMEOUT_MS);
     const image = await access.sandbox.readFileToBuffer({ path: SCREENSHOT_PATH });
     if (!image) return NextResponse.json({ error: "No screenshot has been captured yet." }, { status: 404 });
     return new Response(new Uint8Array(image), {
@@ -37,6 +38,7 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
   }
 
   try {
+    await access.sandbox.extendTimeout(SANDBOX_TIMEOUT_MS);
     await access.sandbox.update({ networkPolicy: screenshotNetworkPolicy });
     const install = await access.sandbox.runCommand({
       cmd: "npx",
