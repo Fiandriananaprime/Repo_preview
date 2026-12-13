@@ -160,3 +160,6 @@ create index if not exists project_previews_project_updated_idx
   on public.project_previews(project_id, updated_at desc);
 create index if not exists project_previews_owner_status_idx
   on public.project_previews(owner_id, status);
+
+alter table if exists public.projects
+  add column if not exists is_private boolean not null default false;
