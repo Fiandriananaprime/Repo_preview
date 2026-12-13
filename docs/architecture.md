@@ -3,40 +3,38 @@
 ## Runtime boundaries
 
 ```text
-Browser → Next.js web app → Fastify API → PostgreSQL / Prisma
-                              └──────→ Vercel Sandbox control plane
-                                           └→ isolated microVM per imported repository
+Browser → Next.js route handlers → Supabase Auth + Postgres (RLS)
+                            └────→ Vercel Sandbox control plane
+                                      └→ isolated microVM per imported repository
 ```
 
-## Import lifecycle
+## Implemented repository lifecycle
 
-1. Parse a GitHub URL; reject non-GitHub hosts, malformed paths, and unsupported URL forms.
-2. Resolve repository metadata through GitHub and verify access.
-3. Create a sandbox with resource and network restrictions.
-4. Clone source; inspect manifests and lockfiles without running lifecycle scripts.
-5. Detect the package manager and show an editable install command.
-6. Install only after confirmation, then launch the chosen development script.
-7. Poll the exposed port, persist the preview URL, and capture a thumbnail.
-8. Stop on explicit user action, idle expiry, or lifecycle cleanup.
+1. Authenticate each request with Supabase `getClaims()`.
+2. Accept only HTTPS GitHub URLs on the exact `github.com` host and normalize owner/repository paths.
+3. Verify the repository through GitHub's public API; reject private repositories.
+4. Enforce a three-project early-access limit and insert metadata through the user's RLS-scoped Supabase client.
+5. Create a named Vercel Sandbox with a shallow Git clone, limited CPU/memory/runtime, and restricted egress.
+6. Install Node dependencies with lifecycle scripts disabled.
+7. Deny sandbox network egress before starting untrusted development code.
+8. Start the repository's `dev` or `start` script and expose a preview route.
+9. Persist the preview URL and session state; stop or permanently delete the sandbox on request.
+10. Fetch upstream changes only when `git status --porcelain` is empty, then fast-forward without overwriting local modifications.
 
-## Upstream synchronization
+## Current limitations
 
-- Compare the upstream head with the saved base commit.
-- Inspect the sandbox working tree before applying an update.
-- If local changes exist, preserve the workspace and require a merge/rebase decision.
-- If clean, fast-forward to upstream.
-- Reinstall only when the effective lockfile changes; restart the preview after a successful update.
+- Private repositories require a GitHub App installation and token exchange.
+- Runtime supports Node.js `package.json` projects using npm; other package managers and languages need explicit support.
+- The preview port is currently 3000.
+- Terminal streaming, editable file browser, screenshot capture, and production deployment are not implemented.
 
 ## Security requirements
 
-- Repository source and lifecycle scripts are untrusted.
 - Never execute repository code in the Next.js or Fastify process.
+- Treat repository manifests and scripts as untrusted.
 - Never pass application secrets, OAuth tokens, or database credentials into repository sandboxes.
-- Restrict sandbox egress; block cloud metadata/private network ranges and validate redirects.
-- Enforce CPU, memory, disk, runtime, and concurrency limits.
-- Authenticate management endpoints; never expose sandbox control APIs to browsers.
-- Browser tab closure is not a reliable signal. Use explicit Stop, server-side idle TTL, and heartbeat.
-
-## Implementation status
-
-Scaffold currently includes the Next.js dashboard, Fastify health endpoint, Prisma data model, and architecture notes. Repository import, authentication, sandbox orchestration, screenshots, synchronization, and deployment remain to be wired and verified.
+- Validate repository URLs before contacting GitHub; do not accept arbitrary clone URLs.
+- Enforce sandbox resource, runtime, and concurrency limits.
+- Restrict sandbox egress. This implementation permits GitHub and package registry domains during provisioning, then switches to deny-all before running project scripts. Sync temporarily allows only GitHub and restores deny-all in a `finally` block.
+- Authenticate every management endpoint and rely on RLS for per-user project ownership.
+- Browser tab closure is not a reliable signal. Use explicit Stop and the configured sandbox timeout.
