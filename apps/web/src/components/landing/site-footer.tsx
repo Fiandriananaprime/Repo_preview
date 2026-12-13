@@ -28,13 +28,21 @@ const groups = [
       { label: "Apache-2.0 license", href: "https://github.com/Fiandriananaprime/Repo_preview/blob/main/LICENSE" },
     ],
   },
+  {
+    title: "Legal",
+    links: [
+      { label: "Privacy policy", href: "/privacy" },
+      { label: "Terms of service", href: "/terms" },
+      { label: "Data deletion", href: "/data-deletion" },
+    ],
+  },
 ];
 
 export function SiteFooter() {
   return (
     <footer className="border-t border-white/[0.06] bg-[#05080c]">
       <div className="mx-auto max-w-7xl px-5 py-12 sm:px-8">
-        <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-[1.4fr_repeat(3,0.8fr)]">
+        <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-[1.4fr_repeat(4,0.75fr)]">
           <div>
             <Link href="/" className="flex items-center gap-2.5">
               <img src="/logo.svg" alt="" width="30" height="30" className="rounded-[9px] ring-1 ring-white/10" />
@@ -86,8 +94,11 @@ export function SiteFooter() {
             <Link href="/help" className="hover:text-slate-300">
               Support
             </Link>
-            <Link href="/#security" className="hover:text-slate-300">
-              Security
+            <Link href="/privacy" className="hover:text-slate-300">
+              Privacy
+            </Link>
+            <Link href="/terms" className="hover:text-slate-300">
+              Terms
             </Link>
             <span>Made for developers</span>
           </p>
