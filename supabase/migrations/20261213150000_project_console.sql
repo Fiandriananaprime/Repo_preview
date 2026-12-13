@@ -32,13 +32,13 @@ to authenticated
 using (
   exists (
     select 1 from public.projects p
-    where p.id = project_id and p.owner_id = auth.uid()
+    where p.id = project_id and p.owner_id = (select auth.uid())
   )
 )
 with check (
   exists (
     select 1 from public.projects p
-    where p.id = project_id and p.owner_id = auth.uid()
+    where p.id = project_id and p.owner_id = (select auth.uid())
   )
 );
 
@@ -129,8 +129,8 @@ create policy "Users manage their GitHub App installation"
 on public.github_app_installations
 for all
 to authenticated
-using (owner_id = auth.uid())
-with check (owner_id = auth.uid());
+using (owner_id = (select auth.uid()))
+with check (owner_id = (select auth.uid()));
 
 -- A project's additional branch / pull-request previews have independent lifecycles.
 create table if not exists public.project_previews (
@@ -160,12 +160,12 @@ on public.project_previews
 for all
 to authenticated
 using (
-  owner_id = auth.uid()
-  and exists (select 1 from public.projects p where p.id = project_id and p.owner_id = auth.uid())
+  owner_id = (select auth.uid())
+  and exists (select 1 from public.projects p where p.id = project_id and p.owner_id = (select auth.uid()))
 )
 with check (
-  owner_id = auth.uid()
-  and exists (select 1 from public.projects p where p.id = project_id and p.owner_id = auth.uid())
+  owner_id = (select auth.uid())
+  and exists (select 1 from public.projects p where p.id = project_id and p.owner_id = (select auth.uid()))
 );
 
 create index if not exists project_previews_project_updated_idx
