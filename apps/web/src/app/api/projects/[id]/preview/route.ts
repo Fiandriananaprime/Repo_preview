@@ -72,7 +72,7 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
       cwd: projectDirectory,
       timeoutMs: 5_000,
     });
-    const lockfiles = lockResult.exitCode === 0 ? (await lockResult.stdout()).split("\\n") : [];
+    const lockfiles = lockResult.exitCode === 0 ? (await lockResult.stdout()).split("\n") : [];
     const packageManager = detectPackageManager(manifest, lockfiles);
     const framework = detectFramework(manifest);
     const port = resolvePreviewPort(framework, scripts[scriptName]);
@@ -86,7 +86,7 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
     if (installResult.exitCode !== 0) {
       const [stdout, stderr] = await Promise.all([installResult.stdout(), installResult.stderr()]);
       return NextResponse.json(
-        { error: "Dependency installation failed.", packageManager, details: `${stdout}\\n${stderr}`.slice(-5_000) },
+        { error: "Dependency installation failed.", packageManager, details: `${stdout}\n${stderr}`.slice(-5_000) },
         { status: 422 },
       );
     }
