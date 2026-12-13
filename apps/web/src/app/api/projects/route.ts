@@ -107,7 +107,7 @@ export async function POST(request: Request) {
   try {
     const config = {
       name: sandboxName(project.id),
-      image: "vercel/sandbox/node:22",
+      image: "vercel/sandbox/universal",
       ports: PREVIEW_PORTS,
       networkPolicy: repositoryNetworkPolicy,
       persistent: true,
