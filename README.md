@@ -28,8 +28,8 @@ Copy `.env.example` to `.env`. Before using the project console, apply `supabase
 
 - Supabase authentication, per-user project ownership and RLS, with a three-project early-access quota.
 - Public GitHub repository import; private repositories through an owner-scoped GitHub App installation.
-- Each imported repository runs in an isolated Vercel Sandbox microVM.
-- Runtime detection for Next.js, Vite, Astro, Nuxt, Angular, React Scripts, SvelteKit and Remix; npm, pnpm, Yarn and Bun package managers.
+- Each imported repository runs in an isolated Vercel Sandbox universal image with Node.js and Python available.
+- Runtime detection for Node.js frameworks (Next.js, Vite, Astro, Nuxt, Angular, React Scripts, SvelteKit and Remix) plus Python FastAPI, Flask, Django, standalone scripts and static HTML; npm, pnpm, Yarn, Bun and pip.
 - Preview port detection, sandbox resource limits, source/storage limits, idle expiration and scheduled cleanup.
 - Live preview iframe and on-demand/automatic Playwright screenshots.
 - Interactive PTY terminal over an authenticated WebSocket, plus the request/response command endpoint.
@@ -43,7 +43,7 @@ Copy `.env.example` to `.env`. Before using the project console, apply `supabase
 
 ## Operational constraints
 
-- Node.js projects with `package.json` are supported. Other language runtimes need separate adapters.
+- Node.js projects use package.json and npm/pnpm/Yarn/Bun. Python projects use requirements.txt or pyproject.toml with FastAPI, Flask, Django, a main/app/server script, or static index.html. Python dependencies install in a project-local virtual environment. Other language runtimes still need dedicated adapters.
 - The main project preview and each branch/PR preview have separate Sandbox lifecycles.
 - Default limits: three saved projects, two active previews per user, one vCPU (2 GB RAM under Vercel Sandbox sizing), 250 MB source, 1 GB installed Sandbox filesystem.
 - The app caps Sandbox sessions at 30 minutes and idles them after 20 minutes without console activity.
