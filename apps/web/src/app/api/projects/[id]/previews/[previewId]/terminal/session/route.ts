@@ -18,6 +18,8 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
   try {
     const token = decryptEnvironmentValue(preview.terminal_token_encrypted);
     const sandbox = await Sandbox.get({ name: preview.sandbox_name });
+    const resumed = await sandbox.runCommand({ cmd: "true", args: [], timeoutMs: 5_000 });
+    if (resumed.exitCode !== 0) return NextResponse.json({ error: "Could not resume branch Sandbox. Restart the preview first." }, { status: 502 });
     await sandbox.extendTimeout(SANDBOX_TIMEOUT_MS);
     const endpoint = new URL(sandbox.domain(TERMINAL_PORT));
     endpoint.protocol = endpoint.protocol === "https:" ? "wss:" : "ws:";
