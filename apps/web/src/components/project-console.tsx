@@ -569,6 +569,24 @@ export function ProjectConsole({ project, initialSession }: { project: Project; 
     }
   }
 
+  async function restartBranchPreview(previewId: string) {
+    setBusy(previewId);
+    setError("");
+    try {
+      const data = await request(`/api/projects/${project.id}/previews/${previewId}/restart`, {
+        method: "POST",
+      });
+      setBranchPreviews((current) => current.map((item) =>
+        item.id === previewId ? { ...item, ...data.preview } : item
+      ));
+      setNotice(`Branch preview restarted · ${data.framework} · ${data.packageManager}`);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not restart branch preview.");
+    } finally {
+      setBusy("");
+    }
+  }
+
   async function stopBranchPreview(previewId: string) {
     setBusy(previewId);
     try {
@@ -773,6 +791,7 @@ export function ProjectConsole({ project, initialSession }: { project: Project; 
                 <div className="flex gap-2">
                   {item.preview_url&&<><a href={item.preview_url} target="_blank" rel="noreferrer" className="rounded-lg border border-white/10 px-3 py-2 text-[10px] hover:bg-white/5">Open <ExternalLink size={10} className="ml-1 inline"/></a><button onClick={()=>void captureBranchScreenshot(item.id)} disabled={busy===`screenshot:${item.id}`} className="rounded-lg border border-white/10 px-3 py-2 text-[10px] hover:bg-white/5"><Camera size={10} className="mr-1 inline"/>Capture</button><button onClick={()=>{setBranchLogsId(branchLogsId===item.id?null:item.id);setBranchTerminalId(null);}} className={`rounded-lg border px-3 py-2 text-[10px] ${branchLogsId===item.id?"border-[#72f5d1]/30 text-[#72f5d1]":"border-white/10 hover:bg-white/5"}`}>Logs</button><button onClick={()=>{setBranchTerminalId(branchTerminalId===item.id?null:item.id);setBranchLogsId(null);}} className={`rounded-lg border px-3 py-2 text-[10px] ${branchTerminalId===item.id?"border-[#72f5d1]/30 text-[#72f5d1]":"border-white/10 hover:bg-white/5"}`}>Terminal</button></>}
                   {item.status==="running"&&<button onClick={()=>void stopBranchPreview(item.id)} disabled={busy===item.id} className="rounded-lg border border-white/10 px-3 py-2 text-[10px] hover:bg-white/5">Stop</button>}
+                  {(item.status==="stopped"||item.status==="failed")&&<button onClick={()=>void restartBranchPreview(item.id)} disabled={busy===item.id} className="rounded-lg border border-[#72f5d1]/25 px-3 py-2 text-[10px] text-[#72f5d1] hover:bg-[#72f5d1]/10">{busy===item.id?"Starting…":"Restart"}</button>}
                   <button onClick={()=>void deleteBranchPreview(item.id)} disabled={busy===item.id} className="rounded-lg border border-rose-400/20 px-3 py-2 text-[10px] text-rose-300 hover:bg-rose-400/10">Delete</button>
                 </div>
               </div>)}
