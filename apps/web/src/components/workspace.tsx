@@ -38,6 +38,7 @@ type Project = {
   repository_name: string;
   default_branch: string;
   created_at: string;
+  thumbnail_url?: string | null;
   sandbox_sessions?: { id: string; status: string; preview_url: string | null; preview_port?: number | null; expires_at?: string | null }[];
 };
 
@@ -58,6 +59,8 @@ export function Workspace({ userName }: { userName: string }) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [query, setQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"all" | "running" | "stopped">("all");
+  const [sortBy, setSortBy] = useState<"recent" | "name-asc" | "name-desc">("recent");
   const searchRef = useRef<HTMLInputElement>(null);
   const [toolProject, setToolProject] = useState<Project | null>(null);
   const [toolMode, setToolMode] = useState<"terminal" | "files">("terminal");
@@ -73,14 +76,20 @@ export function Workspace({ userName }: { userName: string }) {
   const activeCount = projects.filter((project) =>
     project.sandbox_sessions?.some((session) => session.status === "running"),
   ).length;
-  const visibleProjects = projects.filter((project) => {
+  const filteredProjects = projects.filter((project) => {
     const term = query.trim().toLowerCase();
-    if (!term) return true;
-    return (
+    const matchesSearch = !term ||
       project.name.toLowerCase().includes(term) ||
       project.repository_owner.toLowerCase().includes(term) ||
-      project.repository_name.toLowerCase().includes(term)
-    );
+      project.repository_name.toLowerCase().includes(term);
+    const isRunning = project.sandbox_sessions?.some((session) => session.status === "running") ?? false;
+    const matchesStatus = statusFilter === "all" || (statusFilter === "running" ? isRunning : !isRunning);
+    return matchesSearch && matchesStatus;
+  });
+  const visibleProjects = [...filteredProjects].sort((a, b) => {
+    if (sortBy === "name-asc") return a.name.localeCompare(b.name);
+    if (sortBy === "name-desc") return b.name.localeCompare(a.name);
+    return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
   });
 
   const loadProjects = useCallback(async () => {
@@ -548,9 +557,21 @@ export function Workspace({ userName }: { userName: string }) {
                 Public GitHub repositories imported into your account.
               </p>
             </div>
-            <span className="rounded-full border border-white/[0.08] px-2.5 py-1 text-[10px] text-slate-500">
-              {projects.length} project{projects.length === 1 ? "" : "s"}
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <select aria-label="Filter projects by preview status" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as "all" | "running" | "stopped")} className="rounded-lg border border-white/[0.08] bg-[#0a1017] px-2.5 py-1.5 text-[10px] text-slate-300 outline-none">
+                <option value="all">All statuses</option>
+                <option value="running">Running</option>
+                <option value="stopped">Stopped / idle</option>
+              </select>
+              <select aria-label="Sort projects" value={sortBy} onChange={(event) => setSortBy(event.target.value as "recent" | "name-asc" | "name-desc")} className="rounded-lg border border-white/[0.08] bg-[#0a1017] px-2.5 py-1.5 text-[10px] text-slate-300 outline-none">
+                <option value="recent">Recently imported</option>
+                <option value="name-asc">Name A–Z</option>
+                <option value="name-desc">Name Z–A</option>
+              </select>
+              <span className="rounded-full border border-white/[0.08] px-2.5 py-1 text-[10px] text-slate-500">
+                {visibleProjects.length} / {projects.length} projects
+              </span>
+            </div>
           </div>
 
           {loading ? (
@@ -625,6 +646,21 @@ export function Workspace({ userName }: { userName: string }) {
                       <GitBranch size={12} /> {project.default_branch}
                       <span>·</span>
                       Imported {new Date(project.created_at).toLocaleDateString()}
+                    </div>
+                    <div className="mt-4 overflow-hidden rounded-lg border border-white/[0.07] bg-[#080d12]">
+                      {project.thumbnail_url ? (
+                        <img
+                          src={project.thumbnail_url}
+                          alt={`Latest screenshot of ${project.name}`}
+                          loading="lazy"
+                          className="aspect-[16/9] w-full object-cover object-top"
+                          onError={(event) => { event.currentTarget.style.display = "none"; }}
+                        />
+                      ) : (
+                        <div className="grid aspect-[16/9] place-items-center text-[10px] text-slate-600">
+                          A preview screenshot will appear here after the first capture.
+                        </div>
+                      )}
                     </div>
 
                     <div className="mt-4 flex flex-wrap gap-2">
