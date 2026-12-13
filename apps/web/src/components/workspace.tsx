@@ -6,6 +6,7 @@ import {
   ArrowUpRight,
   Box,
   Check,
+  ChevronRight,
   Clock3,
   Code2,
   ExternalLink,
@@ -37,7 +38,7 @@ type Project = {
   repository_name: string;
   default_branch: string;
   created_at: string;
-  sandbox_sessions?: { id: string; status: string; preview_url: string | null }[];
+  sandbox_sessions?: { id: string; status: string; preview_url: string | null; preview_port?: number | null; expires_at?: string | null }[];
 };
 
 const guides = [
