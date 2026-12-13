@@ -21,12 +21,30 @@ describe("detectNodeRuntime", () => {
     expect(result?.installCommand).toBe("corepack");
   });
 
-  it("detects explicit custom ports", () => {
+  it("uses the exposed Vite preview port for preview scripts", () => {
     const result = detectNodeRuntime(
-      JSON.stringify({ scripts: { dev: "astro dev --port 4322" }, dependencies: { astro: "^5" } }),
+      JSON.stringify({ scripts: { preview: "vite preview" }, dependencies: { vite: "^7" } }),
       ["package.json", "yarn.lock"],
     );
-    expect(result).toMatchObject({ packageManager: "yarn", framework: "astro", port: 4322 });
+    expect(result).toMatchObject({ packageManager: "yarn", framework: "vite", port: 4173 });
+    expect(result?.installArgs).toEqual(["yarn", "install", "--ignore-scripts", "--frozen-lockfile"]);
+  });
+
+  it("ignores custom ports that the Sandbox did not expose", () => {
+    const result = detectNodeRuntime(
+      JSON.stringify({ scripts: { dev: "astro dev --port 4322" }, dependencies: { astro: "^5" } }),
+      ["package.json", ".yarnrc.yml"],
+    );
+    expect(result).toMatchObject({ framework: "astro", port: 4321 });
+    expect(result?.installArgs).toEqual(["yarn", "install", "--ignore-scripts"]);
+  });
+
+  it("accepts an explicit port when it is exposed", () => {
+    const result = detectNodeRuntime(
+      JSON.stringify({ scripts: { dev: "vite --port 8080" }, dependencies: { vite: "^7" } }),
+      ["package.json"],
+    );
+    expect(result?.port).toBe(8080);
   });
 
   it("rejects malformed manifests and missing start scripts", () => {
