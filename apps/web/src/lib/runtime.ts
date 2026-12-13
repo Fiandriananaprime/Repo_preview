@@ -118,8 +118,9 @@ export function detectNodeRuntime(packageJson: string, fileNames: string[]): Run
 function pythonDependencyNames(requirements: string, pyproject: string) {
   const source = `${requirements}\n${pyproject}`.toLowerCase();
   const names = new Set<string>();
-  for (const match of source.matchAll(/^\s*([a-z0-9][a-z0-9._-]*)/gm)) {
-    names.add(match[1].replaceAll("_", "-"));
+  for (const name of ["fastapi", "uvicorn", "flask", "django"]) {
+    const expression = new RegExp(`(^|[^a-z0-9_-])${name}([^a-z0-9_-]|$)`, "m");
+    if (expression.test(source)) names.add(name);
   }
   return names;
 }
@@ -136,7 +137,7 @@ export function detectPythonRuntime(
   const hasFlask = deps.has("flask");
   const hasDjango = deps.has("django");
   const hasRequirements = files.has("requirements.txt");
-  const isPythonProject = hasRequirements || files.has("pyproject.toml") || files.has("manage.py") || pythonFiles.length > 0;
+  const isPythonProject = hasRequirements || files.has("pyproject.toml") || files.has("manage.py") || files.has("index.html") || pythonFiles.length > 0;
   if (!isPythonProject) return null;
 
   let framework: string;
