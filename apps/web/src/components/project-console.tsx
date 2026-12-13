@@ -51,7 +51,7 @@ export function ProjectConsole({ project, initialSession }: { project: Project; 
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [screenshot, setScreenshot] = useState(false);
+  const [screenshot, setScreenshot] = useState(false);\n  const [screenshotVersion, setScreenshotVersion] = useState(0);
   const [logText, setLogText] = useState("");
   const [fileList, setFileList] = useState<string[]>([]);
   const [selectedFile, setSelectedFile] = useState("");
@@ -533,7 +533,7 @@ export function ProjectConsole({ project, initialSession }: { project: Project; 
             )}
             <div className="border-t border-white/[0.07] p-4">
               <p className="mb-2 text-[10px] font-medium uppercase tracking-wider text-slate-500">Latest screenshot</p>
-              <img src={`/api/projects/${project.id}/screenshot?updated=${encodeURIComponent(session?.expires_at || "none")}`} alt="Latest preview screenshot" className="max-h-[420px] max-w-full rounded-lg border border-white/10 object-contain" onError={(event) => { event.currentTarget.style.display = "none"; }} />
+              <img src={`/api/projects/${project.id}/screenshot?v=${screenshotVersion}`} alt="Latest preview screenshot" className="max-h-[420px] max-w-full rounded-lg border border-white/10 object-contain" onError={(event) => { event.currentTarget.style.display = "none"; }} />
             </div>
           </section>
         )}
