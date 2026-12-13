@@ -54,31 +54,42 @@ const cards = [
 
 const status = [
   { label: "Account and sign in", state: "Available", tone: "ok" },
-  { label: "Workspace dashboard", state: "Available", tone: "ok" },
-  { label: "Public repository import", state: "Available", tone: "ok" },
-  { label: "Isolated Node.js previews", state: "Available", tone: "ok" },
-  { label: "Preview stop, delete and sync", state: "Available", tone: "ok" },
-  { label: "Sandbox terminal", state: "Available", tone: "ok" },
-  { label: "Text file browser and editor", state: "Available", tone: "ok" },
-  { label: "Private repositories", state: "Planned", tone: "wait" },
+  { label: "Workspace and project console", state: "Available", tone: "ok" },
+  { label: "Public GitHub imports", state: "Available", tone: "ok" },
+  { label: "Private GitHub imports", state: "Available after GitHub App setup", tone: "wait" },
+  { label: "Isolated previews and runtime detection", state: "Available", tone: "ok" },
+  { label: "Branch and pull request previews", state: "Available", tone: "ok" },
+  { label: "Interactive PTY terminal and logs", state: "Available", tone: "ok" },
+  { label: "Screenshots and file editor", state: "Available", tone: "ok" },
+  { label: "Encrypted environment variables", state: "Available after migration and key setup", tone: "wait" },
+  { label: "Vercel deployment handoff", state: "Available", tone: "ok" },
+  { label: "Scheduled Sandbox cleanup", state: "Available after cron setup", tone: "wait" },
 ];
 
 const faq = [
   {
     q: "Can I preview any GitHub repository?",
-    a: "Public repositories with a Node.js package.json and a dev or start script. The runtime uses npm and expects the preview server on port 3000. Sandbox commands have a 30-second limit, and the text editor supports files up to 200 KB.",
+    a: "Repo Preview supports Node.js repositories with a package.json and a dev, preview or start script. It detects common frameworks, ports and npm, pnpm, Yarn or Bun lockfiles. Other language runtimes need adapters.",
   },
   {
     q: "Are private repositories supported?",
-    a: "Not yet. Private access needs a GitHub App installation flow and repository-scoped credentials, which are not configured.",
+    a: "Yes, after creating and installing the Repo Preview GitHub App. The app needs Contents read and Metadata read permissions. Installation tokens are issued on demand and are not saved in the project database.",
   },
   {
-    q: "Where should I report a security issue?",
-    a: "Do not publish exploitable vulnerabilities in a public issue. Use GitHub private vulnerability reporting for this repository if it is enabled.",
+    q: "How are environment variables protected?",
+    a: "Values are encrypted using AES-256-GCM before they are stored in Supabase. The browser can list variable names but cannot read existing values. Configure ENV_ENCRYPTION_KEY before using this feature.",
+  },
+  {
+    q: "Do screenshots and logs persist forever?",
+    a: "Screenshots and preview logs are kept in the project Sandbox. They are removed when that Sandbox is deleted or expires. Git checkpoints are also stored in the Sandbox, so keep a remote Git backup for important work.",
+  },
+  {
+    q: "Can I deploy a project to production?",
+    a: "The Deploy with Vercel action opens Vercel's prefilled Git import flow for the repository. It deploys the remote Git source after you connect/configure it in Vercel; unsynced Sandbox file changes are not included.",
   },
   {
     q: "What is not implemented yet?",
-    a: "Private repositories, interactive terminal streaming, screenshot capture, and production deployment. The terminal is request/response, and the file editor supports text files up to 200 KB.",
+    a: "Dedicated Python and other language runtime adapters, off-site backup for Sandbox snapshots, full browser/sandbox-backed CI, and automatic deployment of uncommitted Sandbox changes. Live service integrations still require their credentials and project configuration.",
   },
 ];
 
