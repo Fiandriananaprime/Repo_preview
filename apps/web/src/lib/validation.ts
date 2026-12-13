@@ -32,7 +32,7 @@ export function parseGitHubRepositoryUrl(value: unknown) {
 }
 
 export function safeProjectPath(value: unknown) {
-  if (typeof value !== "string" || value.length < 1 || value.length > 500 || value.includes("\\0")) return null;
+  if (typeof value !== "string" || value.length < 1 || value.length > 500 || value.includes("\0")) return null;
 
   const normalized = value.replaceAll("\\", "/").replace(/^\.\//, "");
   if (!normalized || normalized.startsWith("/") || /^[A-Za-z]:/.test(normalized)) return null;
