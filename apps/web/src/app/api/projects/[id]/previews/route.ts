@@ -17,7 +17,7 @@ import {
 } from "@/lib/sandbox";
 
 export const runtime = "nodejs";
-export const maxDuration = 120;
+export const maxDuration = 60;
 
 function shellQuote(value: string) {
   return `'${value.replaceAll("'", "'\\''")}'`;
