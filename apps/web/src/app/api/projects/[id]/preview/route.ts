@@ -54,18 +54,43 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
 
   const { data: session, error: sessionError } = await supabase
     .from("sandbox_sessions")
-    .select("id,sandbox_name,status,preview_url,preview_port,expires_at")
+    .select("id,sandbox_name,status,preview_url,preview_port,expires_at,terminal_token_encrypted")
     .eq("project_id", id)
     .single();
   if (sessionError || !session) return NextResponse.json({ error: "Sandbox not found for this project. Re-import the repository." }, { status: 404 });
 
-  if (session.status === "running" && session.preview_url && session.expires_at && new Date(session.expires_at).getTime() > Date.now()) {
-    return NextResponse.json({ previewUrl: session.preview_url, status: "running", port: session.preview_port });
+  if (session.status === "running" && session.preview_url && session.preview_port && session.expires_at && new Date(session.expires_at).getTime() > Date.now()) {
+    try {
+      const existingSandbox = await getProjectSandbox(id);
+      const previewReady = await waitForSandboxPort(existingSandbox, session.preview_port, 2);
+      const terminalReady = previewReady && session.terminal_token_encrypted
+        ? await waitForSandboxPort(existingSandbox, TERMINAL_PORT, 2)
+        : false;
+      if (previewReady && terminalReady) {
+        await existingSandbox.extendTimeout(SANDBOX_TIMEOUT_MS);
+        return NextResponse.json({
+          previewUrl: session.preview_url,
+          status: "running",
+          port: session.preview_port,
+          expiresAt: session.expires_at,
+        });
+      }
+    } catch {
+      // Recreate the processes below. Persistent Sandboxes retain files, not processes.
+    }
   }
 
   const activeSince = new Date().toISOString();
+  await supabase.from("sandbox_sessions").update({
+    status: "expired",
+    preview_url: null,
+    preview_port: null,
+    terminal_token_encrypted: null,
+    expires_at: null,
+    stopped_at: activeSince,
+  }).eq("status", "running").lt("expires_at", activeSince);
   const [activeMain, activeBranches] = await Promise.all([
-    supabase.from("sandbox_sessions").select("id").eq("status", "running").gt("expires_at", activeSince),
+    supabase.from("sandbox_sessions").select("id").eq("status", "running"),
     supabase.from("project_previews").select("id").eq("status", "running").gt("expires_at", activeSince),
   ]);
   if (activeMain.error || activeBranches.error) {
