@@ -236,9 +236,16 @@ export function ProjectConsole({ project, initialSession }: { project: Project; 
     setVersions(data.versions || []);
   }, [project.id, request]);
 
-  useEffect(() => {
-    if (tab === "history") void loadVersions().catch((cause) => setError(cause instanceof Error ? cause.message : "Could not load history."));
-  }, [loadVersions, tab]);
+  const activateTab = useCallback(async (nextTab: Tab) => {
+    setTab(nextTab);
+    if (nextTab === "history") {
+      try {
+        await loadVersions();
+      } catch (cause) {
+        setError(cause instanceof Error ? cause.message : "Could not load history.");
+      }
+    }
+  }, [loadVersions]);
 
   useEffect(() => {
     if (tab !== "terminal" || !terminalHost.current) return;
@@ -580,7 +587,7 @@ export function ProjectConsole({ project, initialSession }: { project: Project; 
 
         <nav className="mb-4 flex gap-1 overflow-x-auto rounded-xl border border-white/[0.07] bg-[#0a1017] p-1.5">
           {tabs.map((item) => (
-            <button key={item.id} onClick={() => setTab(item.id)} className={`inline-flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-xs transition ${tab === item.id ? "bg-[#72f5d1]/10 text-[#72f5d1]" : "text-slate-400 hover:bg-white/5 hover:text-white"}`}>
+            <button key={item.id} onClick={() => void activateTab(item.id)} className={`inline-flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-xs transition ${tab === item.id ? "bg-[#72f5d1]/10 text-[#72f5d1]" : "text-slate-400 hover:bg-white/5 hover:text-white"}`}>
               <item.icon size={13}/>{item.label}
             </button>
           ))}
@@ -624,6 +631,7 @@ export function ProjectConsole({ project, initialSession }: { project: Project; 
           <section className="grid min-h-[65vh] overflow-hidden rounded-xl border border-white/[0.08] bg-[#0a1017] lg:grid-cols-[280px_1fr]">
             <aside className="border-b border-white/[0.08] p-3 lg:border-b-0 lg:border-r">
               <div className="mb-3 flex items-center justify-between"><p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Project files</p><button onClick={() => void request(`/api/projects/${project.id}/files`).then((data)=>setFileList(data.files||[])).catch(()=>undefined)} aria-label="Refresh files"><RefreshCw size={12}/></button></div>
+              <input value={fileQuery} onChange={(event) => setFileQuery(event.target.value)} placeholder="Search files…" aria-label="Search project files" className="mb-2 w-full rounded-md border border-white/10 bg-[#060a0f] px-2 py-2 text-[10px] outline-none" />
               <div className="mb-3 flex gap-1">
                 <input value={newFilePath} onChange={(event)=>setNewFilePath(event.target.value)} placeholder="folder/new-file.txt" className="min-w-0 flex-1 rounded-md border border-white/10 bg-[#060a0f] px-2 py-2 text-[10px] outline-none"/>
                 <button onClick={()=>void createFile()} className="rounded-md border border-white/10 px-2" aria-label="Create file"><FilePlus2 size={13}/></button>
