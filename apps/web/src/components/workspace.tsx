@@ -376,6 +376,14 @@ export function Workspace({ userName }: { userName: string }) {
         </Link>
         <div className="flex items-center gap-2">
           <button
+            onClick={() => setNotificationsOpen((open) => !open)}
+            aria-label={`Notifications${unreadNotifications ? `, ${unreadNotifications} unread` : ""}`}
+            className="relative grid size-8 place-items-center rounded-lg border border-white/[0.08] text-slate-300"
+          >
+            <Bell size={14} />
+            {unreadNotifications > 0 && <span className="absolute -right-1 -top-1 rounded-full bg-[#72f5d1] px-1 text-[8px] font-bold text-[#04100d]">{unreadNotifications}</span>}
+          </button>
+          <button
             onClick={openImport}
             className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#72f5d1] px-3 text-[11px] font-semibold text-[#04100d]"
           >
