@@ -1,43 +1,17 @@
 # Repo Preview
 
-A cloud workspace for importing public GitHub repositories and running their development server in isolated Vercel Sandbox microVMs.
+A workspace for importing GitHub repositories, running isolated previews, and managing saved projects.
 
 ## Monorepo
 
-- `apps/web`: Next.js App Router dashboard and authenticated project APIs.
-- `apps/api`: Fastify API scaffold.
+- `apps/web`: Next.js App Router + Tailwind CSS dashboard.
+- `apps/api`: Fastify API for project orchestration.
 - `packages/database`: Prisma schema and PostgreSQL models.
 - `docs`: architecture and security requirements.
 
-## Implemented
-
-- Supabase authentication and per-user project ownership protected by RLS.
-- Import public GitHub repositories by URL and clone each into a dedicated persistent Vercel Sandbox.
-- Limit early-access accounts to three imported projects.
-- Install Node.js dependencies with lifecycle scripts disabled.
-- Start a detected `dev` or `start` script and expose a live preview URL.
-- Stop previews, delete projects and their sandboxes, and list saved projects.
-- Safely fast-forward from upstream only when the local working tree is clean.
-
-## Current limitations
-
-- Private repositories need a GitHub App installation flow and are not supported yet.
-- Runtime supports Node.js projects with a `package.json` and a `dev` or `start` script. Dependency installation currently uses npm.
-- The preview port is currently 3000.
-- Terminal streaming, editable file browser, screenshot capture, and one-click production deployment are not implemented yet.
-- A preview is a development server inside a sandbox, not a production deployment.
-
-## Security
-
-Repository source and scripts are untrusted. Import and execution happen in Vercel Sandbox microVMs, never in the Next.js or Fastify process. Dependency installation disables lifecycle scripts. After installation, sandbox network egress is switched to deny-all before the repository's development script is started. Upstream sync refuses to overwrite a dirty working tree. Supabase RLS scopes project and session records to their owner.
-
-## Environment
-
-The web app uses the existing Supabase URL and publishable key. Sandbox API access uses Vercel's managed OIDC credentials in the deployed Vercel environment. Ensure Sandbox is enabled for the Vercel team/project.
-
 ## Local development
 
-Requirements: Node.js 22.19+ and pnpm 9.15.9.
+Requirements: Node.js 22 LTS and pnpm 9.15.9.
 
 ```bash
 corepack enable
@@ -47,10 +21,20 @@ pnpm --filter @repo-preview/web dev
 pnpm --filter @repo-preview/api dev
 ```
 
-Copy `.env.example` to `.env` and configure Supabase. Sandbox creation requires Vercel Sandbox credentials and is expected to run in the deployed Vercel environment.
+Copy `.env.example` to `.env` and configure PostgreSQL before using database features.
 
 ## Project links
 
 - Source: https://github.com/Fiandriananaprime/Repo_preview
-- Help: https://repo-preview.vercel.app/help
+- Help and support: https://repo-preview.vercel.app/help
 - License: Apache-2.0 (see `LICENSE`).
+
+## Security boundary
+
+Repository code is untrusted and must run in an isolated Vercel Sandbox, never in the web or API process. Sandbox sessions must receive no application secrets. Upstream synchronization must detect local modifications and stop for review instead of overwriting them.
+
+## Status
+
+Current status: Supabase authentication, public GitHub import, isolated Node.js previews, preview stop/delete, safe fast-forward upstream sync, a redesigned landing page (interactive repository URL inspector, tabbed product demo, animated sections, FAQ), a responsive workspace, and a help center with feature status are present. Private repositories, terminal streaming, file editing, screenshot capture, and production deployment are not implemented.
+
+Landing page sections live in `apps/web/src/components/landing`. Shared helpers are in `apps/web/src/lib`.
