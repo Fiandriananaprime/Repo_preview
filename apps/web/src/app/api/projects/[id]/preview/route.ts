@@ -22,7 +22,7 @@ import {
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
-function shellQuote(value: string) {
+class PreviewStartupError extends Error {\n  constructor(message: string, readonly status: number) {\n    super(message);\n  }\n}\n\nfunction shellQuote(value: string) {
   return `'${value.replaceAll("'", "'\\''")}'`;
 }
 
@@ -87,7 +87,7 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
   try { encryptedTerminalToken = encryptEnvironmentValue(terminalToken); }
   catch { return NextResponse.json({ error: "Set ENV_ENCRYPTION_KEY before starting previews. Generate it with: openssl rand -base64 32" }, { status: 503 }); }
 
-  let sandbox: Sandbox;
+  let sandbox: Sandbox | null = null;
   try {
     try {
       sandbox = await getProjectSandbox(id);
@@ -143,20 +143,20 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
       cmd: "cat", args: ["package.json"], cwd: projectDirectory, timeoutMs: 5_000,
     });
     if (manifestResult.exitCode !== 0) {
-      return NextResponse.json({ error: "No package.json was found. This preview currently supports Node.js repositories." }, { status: 422 });
+      throw new PreviewStartupError("No package.json was found. This preview currently supports Node.js repositories.", 422);
     }
 
     const listing = await sandbox.runCommand({
       cmd: "find", args: [".", "-maxdepth", "1", "-type", "f", "-printf", "%f\\n"],
       cwd: projectDirectory, timeoutMs: 5_000,
     });
-    if (listing.exitCode !== 0) return NextResponse.json({ error: "Could not inspect the repository root." }, { status: 502 });
+    if (listing.exitCode !== 0) throw new PreviewStartupError("Could not inspect the repository root.", 502);
     const fileNames = (await listing.stdout()).split("\n").map((name) => name.trim()).filter(Boolean);
     const sourceSize = await sandbox.runCommand({ cmd: "du", args: ["-sm", "--exclude=.git", "."], cwd: projectDirectory, timeoutMs: 10_000 });
     const sourceSizeMb = Number((await sourceSize.stdout()).trim().split(/\\s+/)[0]);
     const sourceLimitMb = Number(process.env.MAX_PROJECT_SOURCE_MB ?? 250);
     if (sourceSize.exitCode !== 0 || !Number.isFinite(sourceSizeMb) || sourceSizeMb > sourceLimitMb) {
-      return NextResponse.json({ error: `Repository exceeds the ${sourceLimitMb} MB source size limit.` }, { status: 413 });
+      throw new PreviewStartupError(`Repository exceeds the ${sourceLimitMb} MB source size limit.`, 413);
     }
     const runtimeConfig = detectNodeRuntime(await manifestResult.stdout(), fileNames);
     if (!runtimeConfig) {
@@ -177,13 +177,13 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
     }
     if (install.exitCode !== 0) {
       const output = (await install.stderr()).slice(-2_000);
-      return NextResponse.json({ error: `Dependency installation failed with ${runtimeConfig.packageManager}: ${output || "non-zero exit code"}` }, { status: 422 });
+      throw new PreviewStartupError(`Dependency installation failed with ${runtimeConfig.packageManager}: ${output || "non-zero exit code"}`, 422);
     }
     const diskUsage = await sandbox.runCommand({ cmd: "du", args: ["-sm", "--exclude=.git", "."], cwd: projectDirectory, timeoutMs: 10_000 });
     const diskUsageMb = Number((await diskUsage.stdout()).trim().split(/\\s+/)[0]);
     const storageLimitMb = Number(process.env.MAX_SANDBOX_STORAGE_MB ?? 1024);
     if (diskUsage.exitCode !== 0 || !Number.isFinite(diskUsageMb) || diskUsageMb > storageLimitMb) {
-      return NextResponse.json({ error: `Installed project exceeds the ${storageLimitMb} MB sandbox storage limit.` }, { status: 413 });
+      throw new PreviewStartupError(`Installed project exceeds the ${storageLimitMb} MB sandbox storage limit.`, 413);
     }
 
     const launchCommand = [runtimeConfig.runCommand, ...runtimeConfig.runArgs].map(shellQuote).join(" ");
@@ -231,7 +231,7 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
       stopped_at: null,
       expires_at: expiresAt,
     }).eq("id", session.id);
-    if (updateError) return NextResponse.json({ error: "Preview started but its status could not be saved. Refresh the workspace." }, { status: 500 });
+    if (updateError) throw new PreviewStartupError("Preview started but its status could not be saved. Refresh the workspace.", 500);
 
     return NextResponse.json({
       previewUrl,
@@ -243,8 +243,23 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
       expiresAt,
     });
   } catch (error) {
-    await sandbox?.update({ networkPolicy: "deny-all" }).catch(() => undefined);
+    if (sandbox) {
+      await sandbox.update({ networkPolicy: "deny-all" }).catch(() => undefined);
+      await sandbox.stop().catch(() => undefined);
+    }
+    await supabase.from("sandbox_sessions").update({
+      status: "failed",
+      preview_url: null,
+      preview_port: null,
+      terminal_token_encrypted: null,
+      stopped_at: new Date().toISOString(),
+      expires_at: null,
+    }).eq("id", session.id);
     console.error("Preview startup failed", error);
-    return NextResponse.json({ error: "Could not start this preview. Verify the Vercel Sandbox configuration and repository scripts." }, { status: 502 });
+    const status = error instanceof PreviewStartupError ? error.status : 502;
+    const message = error instanceof Error && error.message
+      ? error.message.slice(0, 2_000)
+      : "Could not start this preview. Verify the Vercel Sandbox configuration and repository scripts.";
+    return NextResponse.json({ error: message }, { status });
   }
 }
