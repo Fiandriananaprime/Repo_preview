@@ -83,7 +83,7 @@ export function detectNodeRuntime(packageJson: string, fileNames: string[]): Run
       break;
     case "yarn": {
       installCommand = "corepack";
-      const yarnMajor = Number(manifest.packageManager?.match(/^yarn@(\\d+)/)?.[1] ?? 1);
+      const yarnMajor = Number(manifest.packageManager?.match(/^yarn@(\d+)/)?.[1] ?? 1);
       const isBerry = files.has(".yarnrc.yml") || yarnMajor >= 2;
       installArgs = isBerry
         ? ["yarn", "install", "--mode=skip-builds", ...(files.has("yarn.lock") ? ["--immutable"] : [])]
