@@ -21,6 +21,9 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
       status: "stopped",
       stopped_at: new Date().toISOString(),
       preview_url: null,
+      preview_port: null,
+      terminal_token_encrypted: null,
+      expires_at: null,
     }).eq("id", session.id);
     if (error) return NextResponse.json({ error: "Sandbox stopped but status could not be saved." }, { status: 500 });
     return NextResponse.json({ status: "stopped" });
