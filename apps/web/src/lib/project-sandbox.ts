@@ -1,8 +1,12 @@
 import { createClient } from "@/lib/supabase/server";
 import { getProjectSandbox, SANDBOX_CWD } from "@/lib/sandbox";
+import { isPathInsideProject, safeProjectPath } from "@/lib/validation";
+
+export { safeProjectPath };
 
 export async function getOwnedSandbox(projectId: string) {
   if (!/^[0-9a-f-]{36}$/i.test(projectId)) return { error: "Invalid project id.", status: 400 } as const;
+
   const supabase = await createClient();
   const { data: auth, error: authError } = await supabase.auth.getClaims();
   const userId = auth?.claims?.sub;
@@ -24,24 +28,55 @@ export async function getOwnedSandbox(projectId: string) {
 
   try {
     const sandbox = await getProjectSandbox(projectId);
-    return {
-      supabase,
-      project,
-      session,
-      sandbox,
-      cwd: `${SANDBOX_CWD}/${project.repository_name}`,
-    } as const;
+    const cwd = `${SANDBOX_CWD}/${project.repository_name}`;
+    const rootResult = await sandbox.runCommand({ cmd: "realpath", args: ["-e", cwd], timeoutMs: 5_000 });
+    if (rootResult.exitCode !== 0) return { error: "Project directory is unavailable.", status: 404 } as const;
+    const projectRoot = (await rootResult.stdout()).trim();
+
+    return { supabase, project, session, sandbox, cwd: projectRoot } as const;
   } catch {
     return { error: "Could not connect to the project sandbox.", status: 502 } as const;
   }
 }
 
-export function safeProjectPath(value: unknown) {
-  if (typeof value !== "string" || value.length < 1 || value.length > 500 || value.includes("\\0")) return null;
-  const normalized = value.replaceAll("\\", "/").replace(/^\.\//, "");
-  if (!normalized || normalized.startsWith("/") || /^[A-Za-z]:/.test(normalized)) return null;
-  const parts = normalized.split("/");
-  if (parts.some((part) => !part || part === "." || part === "..")) return null;
-  if (parts.some((part) => part === ".git" || part === "node_modules")) return null;
-  return parts.join("/");
+export async function resolveProjectPath(
+  sandbox: Awaited<ReturnType<typeof getProjectSandbox>>,
+  projectRoot: string,
+  relativePath: string,
+) {
+  const result = await sandbox.runCommand({
+    cmd: "realpath",
+    args: ["-m", "--", `${projectRoot}/${relativePath}`],
+    timeoutMs: 5_000,
+  });
+  if (result.exitCode !== 0) return null;
+  const resolved = (await result.stdout()).trim();
+  return isPathInsideProject(projectRoot, resolved) ? resolved : null;
+}
+
+export async function resolveProjectDirectory(
+  sandbox: Awaited<ReturnType<typeof getProjectSandbox>>,
+  projectRoot: string,
+  relativePath: string,
+) {
+  const safePath = relativePath === "." ? "." : safeProjectPath(relativePath);
+  if (safePath === null) return null;
+
+  const candidate = safePath === "." ? projectRoot : `${projectRoot}/${safePath}`;
+  const result = await sandbox.runCommand({
+    cmd: "realpath",
+    args: ["-e", "--", candidate],
+    timeoutMs: 5_000,
+  });
+  if (result.exitCode !== 0) return null;
+
+  const resolved = (await result.stdout()).trim();
+  if (!isPathInsideProject(projectRoot, resolved)) return null;
+
+  const directory = await sandbox.runCommand({
+    cmd: "test",
+    args: ["-d", resolved],
+    timeoutMs: 5_000,
+  });
+  return directory.exitCode === 0 ? resolved : null;
 }
