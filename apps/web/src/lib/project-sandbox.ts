@@ -4,24 +4,66 @@ import { isPathInsideProject, safeProjectPath } from "@/lib/validation";
 
 export { safeProjectPath };
 
-export async function getOwnedProject(projectId: string) {
-  if (!/^[0-9a-f-]{36}$/i.test(projectId)) return { error: "Invalid project id.", status: 400 } as const;
+type AccessError = {
+  error: string;
+  status: number;
+};
+
+type ProjectRow = {
+  id: string;
+  repository_url: string;
+  repository_name: string;
+  repository_owner: string;
+  owner_id: string;
+  default_branch: string;
+  is_private: boolean;
+};
+
+type OwnedProject = {
+  supabase: Awaited<ReturnType<typeof createClient>>;
+  project: ProjectRow;
+  userId: string;
+};
+
+type SandboxSessionRow = {
+  id: string;
+  status: string;
+  preview_url: string | null;
+  preview_port: number | null;
+  expires_at: string | null;
+  sandbox_name: string;
+  terminal_token_encrypted: string | null;
+};
+
+type OwnedSandbox = OwnedProject & {
+  session: SandboxSessionRow;
+  sandbox: Awaited<ReturnType<typeof getProjectSandbox>>;
+  cwd: string;
+};
+
+export async function getOwnedProject(projectId: string): Promise<OwnedProject | AccessError> {
+  if (!/^[0-9a-f-]{36}$/i.test(projectId)) return { error: "Invalid project id.", status: 400 };
 
   const supabase = await createClient();
   const { data: auth, error: authError } = await supabase.auth.getClaims();
   const userId = auth?.claims?.sub;
-  if (authError || typeof userId !== "string") return { error: "Authentication required.", status: 401 } as const;
+  if (authError || typeof userId !== "string") return { error: "Authentication required.", status: 401 };
 
   const { data: project, error } = await supabase
     .from("projects")
-    .select("id,repository_name,repository_owner,owner_id,default_branch,is_private")
+    .select("id,repository_url,repository_name,repository_owner,owner_id,default_branch,is_private")
     .eq("id", projectId)
     .single();
-  if (error || !project) return { error: "Project not found.", status: 404 } as const;
-  return { supabase, project, userId } as const;
+  if (error || !project) return { error: "Project not found.", status: 404 };
+
+  return {
+    supabase,
+    project: project as ProjectRow,
+    userId,
+  };
 }
 
-export async function getOwnedSandbox(projectId: string) {
+export async function getOwnedSandbox(projectId: string): Promise<OwnedSandbox | AccessError> {
   const owned = await getOwnedProject(projectId);
   if ("error" in owned) return owned;
 
@@ -30,19 +72,24 @@ export async function getOwnedSandbox(projectId: string) {
     .select("id,status,preview_url,preview_port,expires_at,sandbox_name,terminal_token_encrypted")
     .eq("project_id", projectId)
     .single();
-  if (!session) return { error: "Sandbox not found for this project.", status: 404 } as const;
+  if (!session) return { error: "Sandbox not found for this project.", status: 404 };
 
   try {
     const sandbox = await getProjectSandbox(projectId);
     const candidate = `${SANDBOX_CWD}/${owned.project.repository_name}`;
     const rootResult = await sandbox.runCommand({ cmd: "realpath", args: ["-e", candidate], timeoutMs: 5_000 });
-    if (rootResult.exitCode !== 0) return { error: "Project directory is unavailable.", status: 404 } as const;
+    if (rootResult.exitCode !== 0) return { error: "Project directory is unavailable.", status: 404 };
     const projectRoot = (await rootResult.stdout()).trim();
     await sandbox.extendTimeout(SANDBOX_TIMEOUT_MS);
 
-    return { ...owned, session, sandbox, cwd: projectRoot } as const;
+    return {
+      ...owned,
+      session: session as SandboxSessionRow,
+      sandbox,
+      cwd: projectRoot,
+    };
   } catch {
-    return { error: "Could not connect to the project sandbox. It may have expired; start a new preview to recreate it.", status: 502 } as const;
+    return { error: "Could not connect to the project sandbox. It may have expired; start a new preview to recreate it.", status: 502 };
   }
 }
 
