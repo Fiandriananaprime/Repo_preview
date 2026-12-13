@@ -3,6 +3,7 @@ import { Sandbox } from "@vercel/sandbox";
 import { decryptEnvironmentValue } from "@/lib/env-secrets";
 import { getOwnedProject } from "@/lib/project-sandbox";
 import { TERMINAL_PORT } from "@/lib/terminal-server-source";
+import { SANDBOX_TIMEOUT_MS } from "@/lib/sandbox";
 
 export const runtime = "nodejs";
 
@@ -17,6 +18,7 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
   try {
     const token = decryptEnvironmentValue(preview.terminal_token_encrypted);
     const sandbox = await Sandbox.get({ name: preview.sandbox_name });
+    await sandbox.extendTimeout(SANDBOX_TIMEOUT_MS);
     const endpoint = new URL(sandbox.domain(TERMINAL_PORT));
     endpoint.protocol = endpoint.protocol === "https:" ? "wss:" : "ws:";
     endpoint.pathname = "/terminal";
