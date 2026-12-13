@@ -86,5 +86,58 @@ export async function GET(request: Request) {
     }
   }
 
+  const { data: expiredBranches, error: branchError } = await supabase
+    .from("project_previews")
+    .select("id,sandbox_name")
+    .eq("status", "running")
+    .not("expires_at", "is", null)
+    .lt("expires_at", nowIso)
+    .limit(100);
+
+  if (!branchError) {
+    for (const preview of expiredBranches ?? []) {
+      try {
+        const sandbox = await Sandbox.get({ name: preview.sandbox_name });
+        await sandbox.stop().catch(() => undefined);
+        await sandbox.delete().catch(() => undefined);
+        const { error: updateError } = await supabase.from("project_previews").update({
+          status: "expired",
+          preview_url: null,
+          preview_port: null,
+          terminal_token_encrypted: null,
+          expires_at: null,
+        }).eq("id", preview.id);
+        if (updateError) throw updateError;
+        cleaned.push(preview.id);
+      } catch {
+        failures.push(preview.id);
+      }
+    }
+  }
+
+  const { data: abandonedBranches, error: oldBranchesError } = await supabase
+    .from("project_previews")
+    .select("id,sandbox_name")
+    .eq("status", "stopped")
+    .lt("updated_at", staleBefore)
+    .limit(100);
+
+  if (!oldBranchesError) {
+    for (const preview of abandonedBranches ?? []) {
+      try {
+        const sandbox = await Sandbox.get({ name: preview.sandbox_name });
+        await sandbox.stop().catch(() => undefined);
+        await sandbox.delete().catch(() => undefined);
+        const { error: deleteError } = await supabase.from("project_previews").delete().eq("id", preview.id);
+        if (deleteError) throw deleteError;
+        cleaned.push(preview.id);
+      } catch {
+        failures.push(preview.id);
+      }
+    }
+  }
+
+  await supabase.from("api_rate_limits").delete().lt("window_started_at", staleBefore);
+
   return Response.json({ cleaned: cleaned.length, failed: failures.length, cleanedSessionIds: cleaned, failedSessionIds: failures });
 }
