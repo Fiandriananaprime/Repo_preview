@@ -24,11 +24,13 @@
 7. Enforce source and post-install storage limits; install dependencies with lifecycle scripts disabled.
 8. Set network egress to deny-all before running untrusted project scripts.
 9. Start the preview and an owner-token-protected WebSocket PTY. Only the application server receives project environment variables.
-10. Persist preview log snapshots in an owner-scoped PostgreSQL table; keep live polling and fallback reads available after Sandbox expiry.\n11. Capture screenshots after startup and every five minutes for active main and branch previews; store them in a private Supabase Storage bucket with project-owner RLS policies.
+10. Persist preview log snapshots in an owner-scoped PostgreSQL table; keep live polling and fallback reads available after Sandbox expiry.
+11. Capture screenshots after startup and every five minutes for active main and branch previews; store them in a private Supabase Storage bucket with project-owner RLS policies.
 12. Store user environment variables encrypted with AES-256-GCM. The UI never reads existing secret values back.
 13. Save version checkpoints as Git commits; restoration creates a recovery branch before resetting.
 14. Stop or expire previews after the idle timeout. A cron route cleans expired and abandoned Sandboxes.
-15. Keep upstream sync fast-forward-only and block it when local changes exist.\n16. Expose startup stages (preparing, installing, starting, checking) to the project console and record lifecycle notifications in the dashboard inbox.
+15. Keep upstream sync fast-forward-only and block it when local changes exist.
+16. Expose startup stages (preparing, installing, starting, checking) to the project console and record lifecycle notifications in the dashboard inbox.
 
 ## Security boundaries
 
