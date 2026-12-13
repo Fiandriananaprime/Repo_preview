@@ -1,6 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
-  <defs><linearGradient id="g" x1="104" y1="80" x2="410" y2="438" gradientUnits="userSpaceOnUse"><stop stop-color="#4657FF"/><stop offset="1" stop-color="#19D9E8"/></linearGradient></defs>
-  <path d="M112 76h177c91 0 143 48 143 126 0 62-35 103-96 118l105 116H327l-91-111h-16v111H112V76Zm108 88v79h61c30 0 47-13 47-40 0-26-17-39-47-39h-61Z" fill="url(#g)"/>
-  <path d="m175 204-35 34 35 34M239 193l-27 90M268 204l35 34-35 34" stroke="#fff" stroke-width="17" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="m329 220 48 29-48 29v-58Z" fill="#fff"/>
+  <defs>
+    <linearGradient id="mark" x1="92" y1="82" x2="426" y2="438" gradientUnits="userSpaceOnUse"><stop stop-color="#4054FF"/><stop offset=".52" stop-color="#268BFF"/><stop offset="1" stop-color="#12E7E5"/></linearGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="13" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  </defs>
+  <rect width="512" height="512" rx="104" fill="#000"/>
+  <path d="M112 76h177c91 0 143 48 143 126 0 62-35 103-96 118l105 116H327l-91-111h-16v111H112V76Zm108 88v79h61c30 0 47-13 47-40 0-26-17-39-47-39h-61Z" fill="url(#mark)" filter="url(#glow)"/>
+  <path d="m163 222-38 38 38 38M211 211l-28 98M240 222l38 38-38 38" stroke="#fff" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="m314 224 61 36-61 36v-72Z" fill="#fff"/>
 </svg>
