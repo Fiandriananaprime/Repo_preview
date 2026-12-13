@@ -1,0 +1,63 @@
+import { NextResponse } from "next/server";
+import { Sandbox } from "@vercel/sandbox";
+import { getOwnedProject } from "@/lib/project-sandbox";
+
+export const runtime = "nodejs";
+export const maxDuration = 30;
+
+async function getPreview(projectId: string, previewId: string) {
+  const access = await getOwnedProject(projectId);
+  if ("error" in access) return access;
+  if (!/^[0-9a-f-]{36}$/i.test(previewId)) return { error: "Invalid preview id.", status: 400 } as const;
+  const { data: preview, error } = await access.supabase
+    .from("project_previews")
+    .select("id,sandbox_name,status,preview_url,preview_port")
+    .eq("project_id", projectId)
+    .eq("id", previewId)
+    .single();
+  if (error || !preview) return { error: "Branch preview not found.", status: 404 } as const;
+  return { ...access, preview } as const;
+}
+
+export async function POST(request: Request, context: { params: Promise<{ id: string; previewId: string }> }) {
+  const { id, previewId } = await context.params;
+  const access = await getPreview(id, previewId);
+  if ("error" in access) return NextResponse.json({ error: access.error }, { status: access.status });
+
+  let body: { action?: unknown };
+  try { body = await request.json(); } catch { return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 }); }
+  if (body.action !== "stop") return NextResponse.json({ error: "Unsupported preview action." }, { status: 400 });
+
+  try {
+    const sandbox = await Sandbox.get({ name: access.preview.sandbox_name });
+    await sandbox.stop();
+    const { error } = await access.supabase.from("project_previews").update({
+      status: "stopped",
+      preview_url: null,
+      preview_port: null,
+      terminal_token_encrypted: null,
+      expires_at: null,
+    }).eq("id", previewId).eq("project_id", id);
+    if (error) return NextResponse.json({ error: "Sandbox stopped but its status could not be saved." }, { status: 500 });
+    return NextResponse.json({ stopped: true });
+  } catch {
+    return NextResponse.json({ error: "Could not stop this branch preview." }, { status: 502 });
+  }
+}
+
+export async function DELETE(_request: Request, context: { params: Promise<{ id: string; previewId: string }> }) {
+  const { id, previewId } = await context.params;
+  const access = await getPreview(id, previewId);
+  if ("error" in access) return NextResponse.json({ error: access.error }, { status: access.status });
+
+  try {
+    const sandbox = await Sandbox.get({ name: access.preview.sandbox_name });
+    await sandbox.stop().catch(() => undefined);
+    await sandbox.delete();
+    const { error } = await access.supabase.from("project_previews").delete().eq("id", previewId).eq("project_id", id);
+    if (error) return NextResponse.json({ error: "Sandbox deleted but preview metadata could not be removed." }, { status: 500 });
+    return NextResponse.json({ deleted: true });
+  } catch {
+    return NextResponse.json({ error: "Could not delete this branch preview." }, { status: 502 });
+  }
+}
