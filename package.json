@@ -11,9 +11,10 @@
     "build": "turbo build",
     "lint": "turbo lint",
     "typecheck": "turbo typecheck",
-    "test": "turbo test:unit test:integration",
+    "test": "turbo test:unit test:integration test:e2e",
     "test:unit": "turbo test:unit",
     "test:integration": "turbo test:integration",
+    "test:e2e": "turbo test:e2e",
     "format": "prettier --write .",
     "format:check": "prettier --check apps/api/src apps/api/test apps/web/src/lib/validation.ts apps/web/src/lib/validation.test.ts apps/web/src/lib/project-sandbox.ts apps/web/src/app/api/projects/route.ts apps/web/src/app/api/projects/[id]/terminal/route.ts apps/web/src/app/api/projects/[id]/files/route.ts"
   },
