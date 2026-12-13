@@ -245,6 +245,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     await sandbox.runCommand({
       cmd: "node",
       args: ["/tmp/repo-preview-terminal-server.mjs", token, String(TERMINAL_PORT), directory],
+      env: { REPO_PREVIEW_ORIGIN: process.env.NEXT_PUBLIC_SITE_URL || new URL(request.url).origin },
       detached: true,
       timeoutMs: 5_000,
     });
