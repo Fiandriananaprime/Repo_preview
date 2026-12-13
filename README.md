@@ -41,7 +41,9 @@ Copy `.env.example` to `.env`. Before using the project, apply every SQL file un
 - Safe fast-forward-only upstream sync; local changes block sync.
 - Authenticated, prefilled Vercel Git import/deployment handoff (manual Vercel confirmation required; uncommitted Sandbox changes are not deployed).
 
-- Dashboard notifications for preview lifecycle events, live startup-stage indicators, project search, status filters and sorting.\n\n## Operational constraints
+- Dashboard notifications for preview lifecycle events, live startup-stage indicators, project search, status filters and sorting.
+
+## Operational constraints
 
 - Node.js projects use package.json and npm/pnpm/Yarn/Bun. Python projects use requirements.txt or pyproject.toml with FastAPI, Flask, Django, a main/app/server script, or static index.html. Python dependencies install in a project-local virtual environment. Other language runtimes still need dedicated adapters.
 - The main project preview and each branch/PR preview have separate Sandbox lifecycles.
