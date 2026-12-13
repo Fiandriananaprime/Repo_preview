@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { Sandbox } from "@vercel/sandbox";
 import { getOwnedProject } from "@/lib/project-sandbox";
+import { elapsedSeconds, recordPreviewUsage, writeProjectNotification } from "@/lib/project-telemetry";
 
 export const runtime = "nodejs";
 export const maxDuration = 30;
@@ -11,7 +12,7 @@ async function getPreview(projectId: string, previewId: string) {
   if (!/^[0-9a-f-]{36}$/i.test(previewId)) return { error: "Invalid preview id.", status: 400 } as const;
   const { data: preview, error } = await access.supabase
     .from("project_previews")
-    .select("id,sandbox_name,status,preview_url,preview_port")
+    .select("id,sandbox_name,status,preview_url,preview_port,source_ref,source_type,started_at")
     .eq("project_id", projectId)
     .eq("id", previewId)
     .single();
@@ -40,6 +41,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       stopped_at: new Date().toISOString(),
     }).eq("id", previewId).eq("project_id", id);
     if (error) return NextResponse.json({ error: "Sandbox stopped but its status could not be saved." }, { status: 500 });
+    const label = `${access.preview.source_type === "pull_request" ? "Pull request" : "Branch"} ${access.preview.source_ref}`;
+    await writeProjectNotification(access.supabase, { ownerId: access.userId, projectId: id, previewId, type: "preview_stopped", title: "Branch preview stopped", message: `${label} preview was stopped.` });
+    await recordPreviewUsage(access.supabase, { ownerId: access.userId, projectId: id, previewId, kind: "branch", event: "stopped", durationSeconds: elapsedSeconds(access.preview.started_at) });
     return NextResponse.json({ stopped: true });
   } catch {
     return NextResponse.json({ error: "Could not stop this branch preview." }, { status: 502 });
@@ -72,6 +76,9 @@ export async function DELETE(_request: Request, context: { params: Promise<{ id:
       .eq("id", previewId)
       .eq("project_id", id);
     if (error) return NextResponse.json({ error: "Sandbox deleted but preview metadata could not be removed." }, { status: 500 });
+    const label = `${access.preview.source_type === "pull_request" ? "Pull request" : "Branch"} ${access.preview.source_ref}`;
+    await writeProjectNotification(access.supabase, { ownerId: access.userId, projectId: id, previewId, type: "preview_stopped", title: "Branch preview deleted", message: `${label} preview and its Sandbox were deleted.` });
+    await recordPreviewUsage(access.supabase, { ownerId: access.userId, projectId: id, previewId, kind: "branch", event: "stopped", durationSeconds: elapsedSeconds(access.preview.started_at) });
     return NextResponse.json({ deleted: true });
   } catch (error) {
     console.error("Branch preview deletion failed", error);
