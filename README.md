@@ -22,7 +22,7 @@ pnpm --filter @repo-preview/web dev
 pnpm --filter @repo-preview/api dev
 ```
 
-Copy `.env.example` to `.env`. Before using the project, apply every SQL file under `supabase/migrations/` in filename order to your Supabase project (or use the Supabase CLI migration workflow). Then set the required secrets described in `docs/architecture.md`.
+Copy `.env.example` to `.env`. Before using the project, apply every SQL file under `supabase/migrations/` in filename order through the Supabase SQL Editor. For the CLI workflow, run `supabase init`, link your project with `supabase link --project-ref YOUR_PROJECT_REF`, then run `supabase db push`. Then set the required secrets described in `docs/architecture.md`.
 
 ## Features
 
