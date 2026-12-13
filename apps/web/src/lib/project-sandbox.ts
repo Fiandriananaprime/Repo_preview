@@ -27,7 +27,7 @@ export async function getOwnedSandbox(projectId: string) {
 
   const { data: session } = await owned.supabase
     .from("sandbox_sessions")
-    .select("id,status,preview_url,preview_port,expires_at,sandbox_name")
+    .select("id,status,preview_url,preview_port,expires_at,sandbox_name,terminal_token_encrypted")
     .eq("project_id", projectId)
     .single();
   if (!session) return { error: "Sandbox not found for this project.", status: 404 } as const;
