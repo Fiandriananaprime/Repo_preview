@@ -3,7 +3,7 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { SAFE_PROJECT_FS_SCRIPT } from "./project-sandbox";
+import { SAFE_PROJECT_FS_SCRIPT } from "./safe-project-fs-script";
 
 describe.skipIf(process.platform !== "linux")("sandbox symlink-safe file operations", () => {
   const temporaryDirectories: string[] = [];
