@@ -1,3 +1,19 @@
 @import "tailwindcss";
 :root{color-scheme:dark;--background:#080b10;--surface:#0e131b;--muted:#8995a5;--accent:#72f5d1}
 *{box-sizing:border-box}html{min-height:100%;background:var(--background)}body{min-height:100vh;margin:0;background:radial-gradient(ellipse at 50% -18%,rgba(42,150,129,.15),transparent 42%),var(--background);color:#edf4f5;font-family:Arial,Helvetica,sans-serif}button,input{font:inherit}::selection{background:rgba(114,245,209,.25)}
+
+/* Motion system: subtle, GPU-friendly and respects reduced-motion preferences. */
+html{scroll-behavior:smooth;scroll-padding-top:5rem}
+[data-reveal]{opacity:0;transform:translate3d(0,28px,0);transition:opacity .75s cubic-bezier(.2,.75,.25,1),transform .75s cubic-bezier(.2,.75,.25,1);will-change:opacity,transform}
+[data-reveal].is-visible{opacity:1;transform:translate3d(0,0,0)}
+[data-reveal-delay="02"]{transition-delay:100ms}
+[data-reveal-delay="03"]{transition-delay:200ms}
+.hero-reveal [data-reveal]{transition-delay:0ms}
+@keyframes hero-enter{from{opacity:0;transform:translate3d(0,24px,0)}to{opacity:1;transform:translate3d(0,0,0)}}
+.hero-reveal h1{animation:hero-enter .9s cubic-bezier(.2,.75,.25,1) both}
+.hero-reveal h1+ p{animation:hero-enter .9s .12s cubic-bezier(.2,.75,.25,1) both}
+.hero-reveal h1+ p+div{animation:hero-enter .9s .22s cubic-bezier(.2,.75,.25,1) both}
+@keyframes float-soft{0%,100%{transform:translateY(0)}50%{transform:translateY(-9px)}}
+.hero-reveal .shadow-\\[0_30px_100px_rgba\\(0\\,0\\,0\\,\\.55\\)\\]{animation:float-soft 7s ease-in-out 1.2s infinite}
+a,button{transition-duration:180ms}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}[data-reveal]{opacity:1;transform:none}}
