@@ -17,6 +17,7 @@ export const repositoryNetworkPolicy = {
     "github.com",
     "*.github.com",
     "*.githubusercontent.com",
+    "codeload.github.com",
     "registry.npmjs.org",
     "*.npmjs.org",
     "registry.yarnpkg.com",
