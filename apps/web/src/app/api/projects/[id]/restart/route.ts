@@ -3,7 +3,7 @@ import { decryptEnvironmentRows } from "@/lib/env-secrets";
 import { detectRuntime } from "@/lib/runtime";
 import { allowRequest } from "@/lib/request-guard";
 import { getOwnedSandbox } from "@/lib/project-sandbox";
-import { PREVIEW_IDLE_TIMEOUT_MS, repositoryNetworkPolicy } from "@/lib/sandbox";
+import { positiveSandboxLimit, PREVIEW_IDLE_TIMEOUT_MS, repositoryNetworkPolicy } from "@/lib/sandbox";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -78,8 +78,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         const usage = await access.sandbox.runCommand({
           cmd: "du", args: ["-sm", "--exclude=.git", "."], cwd: access.cwd, timeoutMs: 10_000,
         });
-        const usageMb = Number((await usage.stdout()).trim().split(/\\s+/)[0]);
-        const storageLimitMb = Number(process.env.MAX_SANDBOX_STORAGE_MB ?? 1024);
+        const usageMb = Number((await usage.stdout()).trim().split(/\s+/)[0]);
+        const storageLimitMb = positiveSandboxLimit("MAX_SANDBOX_STORAGE_MB", 1024, 4096);
         if (usage.exitCode !== 0 || !Number.isFinite(usageMb) || usageMb > storageLimitMb) {
           return NextResponse.json({ error: `Installed project exceeds the ${storageLimitMb} MB storage limit.` }, { status: 413 });
         }
