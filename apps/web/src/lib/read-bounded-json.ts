@@ -1,10 +1,10 @@
-export type BoundedJsonResult<T> =
-  | { ok: true; data: T }
+export type BoundedBodyResult =
+  | { ok: true; text: string }
   | { ok: false; reason: "too_large" | "invalid" };
 
-export async function readBoundedJson<T>(request: Request, maxBytes: number): Promise<BoundedJsonResult<T>> {
+export async function readBoundedText(request: Request, maxBytes: number): Promise<BoundedBodyResult> {
   const contentLength = request.headers.get("content-length");
-  if (contentLength && (!/^\d+$/.test(contentLength) || Number(contentLength) > maxBytes)) {
+  if (contentLength && (!/^\\d+$/.test(contentLength) || Number(contentLength) > maxBytes)) {
     return { ok: false, reason: "too_large" };
   }
   if (!request.body) return { ok: false, reason: "invalid" };
@@ -27,14 +27,28 @@ export async function readBoundedJson<T>(request: Request, maxBytes: number): Pr
     return { ok: false, reason: "invalid" };
   }
 
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
   try {
-    const bytes = new Uint8Array(total);
-    let offset = 0;
-    for (const chunk of chunks) {
-      bytes.set(chunk, offset);
-      offset += chunk.byteLength;
-    }
-    return { ok: true, data: JSON.parse(new TextDecoder().decode(bytes)) as T };
+    return { ok: true, text: new TextDecoder("utf-8", { fatal: true }).decode(bytes) };
+  } catch {
+    return { ok: false, reason: "invalid" };
+  }
+}
+
+export type BoundedJsonResult<T> =
+  | { ok: true; data: T }
+  | { ok: false; reason: "too_large" | "invalid" };
+
+export async function readBoundedJson<T>(request: Request, maxBytes: number): Promise<BoundedJsonResult<T>> {
+  const bounded = await readBoundedText(request, maxBytes);
+  if (!bounded.ok) return bounded;
+  try {
+    return { ok: true, data: JSON.parse(bounded.text) as T };
   } catch {
     return { ok: false, reason: "invalid" };
   }
