@@ -23,7 +23,7 @@ export async function GET() {
 
   const { data, error } = await auth.supabase
     .from("projects")
-    .select("id,name,repository_url,repository_owner,repository_name,default_branch,is_private,created_at,sandbox_sessions(id,status,preview_url,preview_port,expires_at)")
+    .select("id,name,repository_url,repository_owner,repository_name,default_branch,is_private,thumbnail_url,created_at,sandbox_sessions(id,status,preview_url,preview_port,expires_at)")
     .order("created_at", { ascending: false });
 
   if (error) return NextResponse.json({ error: "Could not load projects." }, { status: 500 });
