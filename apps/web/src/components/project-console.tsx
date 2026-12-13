@@ -74,6 +74,10 @@ export function ProjectConsole({ project, initialSession }: { project: Project; 
   const [branchPreviews, setBranchPreviews] = useState<BranchPreview[]>([]);
   const [branchRef, setBranchRef] = useState("");
   const [branchType, setBranchType] = useState<"branch" | "pull_request">("branch");
+  const [branchLogsId, setBranchLogsId] = useState<string | null>(null);
+  const [branchLogs, setBranchLogs] = useState("");
+  const [branchTerminalId, setBranchTerminalId] = useState<string | null>(null);
+  const [branchScreenshotVersions, setBranchScreenshotVersions] = useState<Record<string, number>>({});
   const terminalHost = useRef<HTMLDivElement>(null);
   const terminalRef = useRef<Terminal | null>(null);
   const socketRef = useRef<WebSocket | null>(null);
@@ -231,6 +235,75 @@ export function ProjectConsole({ project, initialSession }: { project: Project; 
       .then((data) => setBranchPreviews(data.previews || []))
       .catch((cause) => setError(cause instanceof Error ? cause.message : "Could not load branch previews."));
   }, [project.id, request, tab]);
+
+  useEffect(() => {
+    if (tab !== "branches" || !branchLogsId) return;
+    let active = true;
+    const fetchBranchLogs = async () => {
+      try {
+        const data = await request(`/api/projects/${project.id}/previews/${branchLogsId}/logs`);
+        if (active) setBranchLogs(data.logs || "");
+      } catch (cause) {
+        if (active) setError(cause instanceof Error ? cause.message : "Could not fetch branch preview logs.");
+      }
+    };
+    void fetchBranchLogs();
+    const timer = window.setInterval(() => void fetchBranchLogs(), 3_000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [branchLogsId, project.id, request, tab]);
+
+  useEffect(() => {
+    if (tab !== "branches" || !branchTerminalId || !terminalHost.current) return;
+    let disposed = false;
+    let terminal: Terminal | undefined;
+    let fit: FitAddon | undefined;
+    let socket: WebSocket | undefined;
+
+    async function connectBranchTerminal() {
+      try {
+        const [xtermModule, fitModule, sessionData] = await Promise.all([
+          import("@xterm/xterm"),
+          import("@xterm/addon-fit"),
+          request(`/api/projects/${project.id}/previews/${branchTerminalId}/terminal/session`, { method: "POST" }),
+        ]);
+        if (disposed || !terminalHost.current) return;
+        terminal = new xtermModule.Terminal({
+          cursorBlink: true,
+          convertEol: true,
+          fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
+          fontSize: 12,
+          theme: { background: "#080d12", foreground: "#d7e2ea", cursor: "#72f5d1" },
+        });
+        fit = new fitModule.FitAddon();
+        terminal.loadAddon(fit);
+        terminal.open(terminalHost.current);
+        fit.fit();
+        socket = new WebSocket(sessionData.url);
+        socket.onopen = () => terminal?.writeln("\\r\\n[branch terminal connected]\\r\\n");
+        socket.onmessage = (event) => terminal?.write(typeof event.data === "string" ? event.data : new Uint8Array(event.data));
+        socket.onerror = () => terminal?.writeln("\\r\\n[terminal connection error]\\r\\n");
+        socket.onclose = () => terminal?.writeln("\\r\\n[terminal disconnected]\\r\\n");
+        terminal.onData((data) => {
+          if (socket?.readyState === WebSocket.OPEN) socket.send(data);
+        });
+        window.addEventListener("resize", resize);
+      } catch (cause) {
+        if (!disposed) setError(cause instanceof Error ? cause.message : "Could not open branch terminal.");
+      }
+    }
+    function resize() { fit?.fit(); }
+    void connectBranchTerminal();
+
+    return () => {
+      disposed = true;
+      window.removeEventListener("resize", resize);
+      socket?.close();
+      terminal?.dispose();
+    };
+  }, [branchTerminalId, project.id, request, tab]);
 
   const loadVersions = useCallback(async () => {
     const data = await request(`/api/projects/${project.id}/versions`);
@@ -483,6 +556,19 @@ export function ProjectConsole({ project, initialSession }: { project: Project; 
     }
   }
 
+  async function captureBranchScreenshot(previewId: string) {
+    setBusy(`screenshot:${previewId}`);
+    try {
+      await request(`/api/projects/${project.id}/previews/${previewId}/screenshot`, { method: "POST" });
+      setBranchScreenshotVersions((current) => ({ ...current, [previewId]: (current[previewId] ?? 0) + 1 }));
+      setNotice("Branch preview screenshot captured.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not capture branch screenshot.");
+    } finally {
+      setBusy("");
+    }
+  }
+
   async function stopBranchPreview(previewId: string) {
     setBusy(previewId);
     try {
@@ -685,12 +771,30 @@ export function ProjectConsole({ project, initialSession }: { project: Project; 
               {branchPreviews.length===0 ? <p className="py-8 text-center text-xs text-slate-500">No branch previews yet.</p> : branchPreviews.map((item)=><div key={item.id} className="flex flex-wrap items-center justify-between gap-3 py-4">
                 <div className="min-w-0"><div className="flex items-center gap-2"><GitBranch size={13} className="text-[#72f5d1]"/><p className="truncate text-xs font-medium text-slate-200">{item.source_type==="pull_request"?"Pull request":"Branch"} · {item.preview_key.replace(/^(branch|pr):/,"")}</p><span className="rounded-full bg-white/[0.06] px-2 py-1 text-[9px] text-slate-400">{item.status}</span></div><p className="mt-1 truncate text-[10px] text-slate-500">{item.preview_url||item.source_ref}</p></div>
                 <div className="flex gap-2">
-                  {item.preview_url&&<><a href={item.preview_url} target="_blank" rel="noreferrer" className="rounded-lg border border-white/10 px-3 py-2 text-[10px] hover:bg-white/5">Open <ExternalLink size={10} className="ml-1 inline"/></a><a href={`/api/projects/${project.id}/previews/${item.id}/screenshot`} target="_blank" rel="noreferrer" className="rounded-lg border border-white/10 px-3 py-2 text-[10px] hover:bg-white/5">Screenshot <Camera size={10} className="ml-1 inline"/></a></>}
+                  {item.preview_url&&<><a href={item.preview_url} target="_blank" rel="noreferrer" className="rounded-lg border border-white/10 px-3 py-2 text-[10px] hover:bg-white/5">Open <ExternalLink size={10} className="ml-1 inline"/></a><button onClick={()=>void captureBranchScreenshot(item.id)} disabled={busy===`screenshot:${item.id}`} className="rounded-lg border border-white/10 px-3 py-2 text-[10px] hover:bg-white/5"><Camera size={10} className="mr-1 inline"/>Capture</button><button onClick={()=>{setBranchLogsId(branchLogsId===item.id?null:item.id);setBranchTerminalId(null);}} className={`rounded-lg border px-3 py-2 text-[10px] ${branchLogsId===item.id?"border-[#72f5d1]/30 text-[#72f5d1]":"border-white/10 hover:bg-white/5"}`}>Logs</button><button onClick={()=>{setBranchTerminalId(branchTerminalId===item.id?null:item.id);setBranchLogsId(null);}} className={`rounded-lg border px-3 py-2 text-[10px] ${branchTerminalId===item.id?"border-[#72f5d1]/30 text-[#72f5d1]":"border-white/10 hover:bg-white/5"}`}>Terminal</button></>}
                   {item.status==="running"&&<button onClick={()=>void stopBranchPreview(item.id)} disabled={busy===item.id} className="rounded-lg border border-white/10 px-3 py-2 text-[10px] hover:bg-white/5">Stop</button>}
                   <button onClick={()=>void deleteBranchPreview(item.id)} disabled={busy===item.id} className="rounded-lg border border-rose-400/20 px-3 py-2 text-[10px] text-rose-300 hover:bg-rose-400/10">Delete</button>
                 </div>
               </div>)}
             </div>
+            {branchLogsId && (
+              <div className="mt-5 overflow-hidden rounded-lg border border-white/[0.08] bg-[#080d12]">
+                <div className="flex items-center justify-between border-b border-white/[0.07] px-4 py-2.5"><p className="text-xs text-slate-300">Branch preview logs</p><button onClick={()=>setBranchLogsId(null)} className="text-[10px] text-slate-500 hover:text-white">Close</button></div>
+                <pre className="max-h-[360px] overflow-auto whitespace-pre-wrap break-words p-4 font-mono text-[10px] leading-relaxed text-slate-300">{branchLogs || "No branch preview logs yet."}</pre>
+              </div>
+            )}
+            {branchTerminalId && (
+              <div className="mt-5 overflow-hidden rounded-lg border border-white/[0.08] bg-[#080d12]">
+                <div className="flex items-center justify-between border-b border-white/[0.07] px-4 py-2.5"><p className="text-xs text-slate-300">Branch preview terminal</p><button onClick={()=>setBranchTerminalId(null)} className="text-[10px] text-slate-500 hover:text-white">Close</button></div>
+                <div ref={terminalHost} className="h-[420px] p-3" />
+              </div>
+            )}
+            {Object.entries(branchScreenshotVersions).map(([previewId, version]) => (
+              <div key={previewId} className="mt-4 rounded-lg border border-white/[0.08] p-3">
+                <p className="mb-2 text-[10px] uppercase tracking-wider text-slate-500">Latest captured branch screenshot</p>
+                <img src={`/api/projects/${project.id}/previews/${previewId}/screenshot?v=${version}`} alt="Branch preview screenshot" className="max-h-[360px] max-w-full rounded-md object-contain" />
+              </div>
+            ))}
           </section>
         )}
 
