@@ -1,1 +1,26 @@
-{"name":"repo-preview","private":true,"version":"0.1.0","packageManager":"pnpm@9.15.9","engines":{"node":">=22 <25"},"scripts":{"dev":"turbo dev","build":"turbo build","lint":"turbo lint","typecheck":"turbo typecheck","format":"prettier --write ."},"devDependencies":{"prettier":"^3.6.2","turbo":"^2.6.1","typescript":"^5.9.3"}}
+{
+  "name": "repo-preview",
+  "private": true,
+  "version": "0.1.0",
+  "packageManager": "pnpm@9.15.9",
+  "engines": {
+    "node": ">=22 <25"
+  },
+  "scripts": {
+    "dev": "turbo dev",
+    "build": "turbo build",
+    "lint": "turbo lint",
+    "typecheck": "turbo typecheck",
+    "test": "turbo test:unit test:integration",
+    "test:unit": "turbo test:unit",
+    "test:integration": "turbo test:integration",
+    "format": "prettier --write .",
+    "format:check": "prettier --check apps/api/src apps/api/test apps/web/src/lib/validation.ts apps/web/src/lib/validation.test.ts apps/web/src/lib/project-sandbox.ts apps/web/src/app/api/projects/route.ts apps/web/src/app/api/projects/[id]/terminal/route.ts apps/web/src/app/api/projects/[id]/files/route.ts"
+  },
+  "devDependencies": {
+    "prettier": "^3.6.2",
+    "turbo": "^2.6.1",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.4"
+  }
+}
