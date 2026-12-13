@@ -13,7 +13,7 @@ async function deleteSandboxIfPresent(name: string) {
     await sandbox.delete();
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
-    if (/not found|404|does not exist|not running/i.test(message)) return;
+    if (/not found|404|does not exist|not running|expired|deleted/i.test(message)) return;
     throw error;
   }
 }
