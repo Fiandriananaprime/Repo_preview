@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readBoundedJson } from "@/lib/read-bounded-json";
 import { Sandbox } from "@vercel/sandbox";
 import { createClient } from "@/lib/supabase/server";
 import { getGithubInstallationToken } from "@/lib/github-app";
@@ -37,9 +38,9 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Too many import attempts. Wait a minute and try again." }, { status: 429 });
   }
 
-  let body: { repositoryUrl?: unknown };
-  try { body = await request.json(); }
-  catch { return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 }); }
+  const parsed = await readBoundedJson<{ repositoryUrl?: unknown }>(request, 8192);
+  if (!parsed.ok) return NextResponse.json({ error: parsed.reason === "too_large" ? "Request body is too large." : "Invalid JSON body." }, { status: parsed.reason === "too_large" ? 413 : 400 });
+  const body = parsed.data;
 
   const repository = parseGitHubRepositoryUrl(body.repositoryUrl);
   if (!repository) return NextResponse.json({ error: "Enter a valid https://github.com/owner/repository URL." }, { status: 400 });
