@@ -43,7 +43,7 @@ type Project = {
 
 const guides = [
   { icon: ShieldCheck, title: "Isolated execution", desc: "Project commands run in a dedicated Vercel Sandbox microVM." },
-  { icon: GitBranch, title: "Public GitHub import", desc: "Private repositories need a GitHub App authorization." },
+  { icon: GitBranch, title: "GitHub public & private", desc: "Connect the GitHub App to import authorized private repositories." },
   { icon: TerminalSquare, title: "Live preview", desc: "Development servers are exposed through a sandbox URL." },
 ];
 
@@ -479,12 +479,10 @@ export function Workspace({ userName }: { userName: string }) {
               <RefreshCw size={13} /> Refresh
             </button>
             <a
-              href="https://github.com/Fiandriananaprime/Repo_preview"
-              target="_blank"
-              rel="noreferrer"
+              href="/api/github/install"
               className="flex h-8 items-center gap-1.5 rounded-lg border border-white/[0.09] px-2.5 text-[11.5px] text-slate-300 transition hover:bg-white/[0.04]"
             >
-              <Github size={13} /> Connect GitHub
+              <Github size={13} /> Connect GitHub App
             </a>
           </div>
         </header>
