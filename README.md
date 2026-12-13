@@ -1,19 +1,30 @@
 # Repo Preview
 
-A secure workspace for importing GitHub repositories, running isolated previews, and managing saved projects.
+A workspace for importing GitHub repositories, running isolated previews, and managing saved projects.
 
-## Planned architecture
+## Monorepo
 
 - `apps/web`: Next.js App Router + Tailwind CSS dashboard.
-- `apps/api`: Fastify API for project orchestration and GitHub integration.
-- `packages/database`: Prisma schema and PostgreSQL access.
-- `packages/auth`: shared Better Auth configuration and auth types.
-- `docs`: architecture, security model, and operations.
+- `apps/api`: Fastify API for project orchestration.
+- `packages/database`: Prisma schema and PostgreSQL models.
+- `docs`: architecture and security requirements.
 
-## Core safety rules
+## Local development
 
-Repository code is untrusted. It must run in an isolated Vercel Sandbox, never in the web or API process. Sandbox sessions receive no application secrets. Network access, resource limits, preview ports, and lifecycle are controlled by the API. Upstream synchronization must detect local modifications and stop for review instead of overwriting them.
+Requirements: Node.js 22+ and pnpm 10+.
 
-## Development status
+```bash
+pnpm install
+pnpm --filter @repo-preview/web dev
+pnpm --filter @repo-preview/api dev
+```
 
-Initial repository scaffold. Runtime orchestration, authentication, persistence, and deployment are being implemented incrementally.
+Copy `.env.example` to `.env` and configure PostgreSQL before using database features.
+
+## Security boundary
+
+Repository code is untrusted and must run in an isolated Vercel Sandbox, never in the web or API process. Sandbox sessions must receive no application secrets. Upstream synchronization must detect local modifications and stop for review instead of overwriting them.
+
+## Status
+
+Initial scaffold: dashboard UI, Fastify health endpoint, Prisma data model, and architecture notes. Import, auth, sandbox lifecycle, screenshots, sync, and deployment are not yet implemented.
