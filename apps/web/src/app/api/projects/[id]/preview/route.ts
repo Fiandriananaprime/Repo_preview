@@ -11,10 +11,12 @@ import {
   getProjectSandbox,
   PREVIEW_IDLE_TIMEOUT_MS,
   PREVIEW_PORTS,
+  maxActivePreviewsPerUser,
   repositoryNetworkPolicy,
   sandboxName,
   SANDBOX_CWD,
   SANDBOX_TIMEOUT_MS,
+  waitForSandboxPort,
 } from "@/lib/sandbox";
 
 export const runtime = "nodejs";
@@ -54,16 +56,18 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
     return NextResponse.json({ previewUrl: session.preview_url, status: "running", port: session.preview_port });
   }
 
-  const { data: activeSessions, error: activeError } = await supabase
-    .from("sandbox_sessions")
-    .select("id")
-    .eq("status", "running")
-    .neq("project_id", id);
-  if (activeError) return NextResponse.json({ error: "Could not verify your active preview quota." }, { status: 500 });
-  const configuredLimit = Number(process.env.MAX_ACTIVE_PREVIEWS_PER_USER ?? 2);
-  const activeLimit = Number.isFinite(configuredLimit) ? Math.max(1, Math.min(3, Math.floor(configuredLimit))) : 2;
-  if ((activeSessions?.length ?? 0) >= activeLimit) {
-    return NextResponse.json({ error: `You can run at most ${activeLimit} previews at once. Stop another preview first.` }, { status: 429 });
+  const activeSince = new Date().toISOString();
+  const [activeMain, activeBranches] = await Promise.all([
+    supabase.from("sandbox_sessions").select("id").eq("status", "running").gt("expires_at", activeSince),
+    supabase.from("project_previews").select("id").eq("status", "running").gt("expires_at", activeSince),
+  ]);
+  if (activeMain.error || activeBranches.error) {
+    return NextResponse.json({ error: "Could not verify your active preview quota. Apply the project console migration first." }, { status: 500 });
+  }
+  const activeLimit = maxActivePreviewsPerUser();
+  const activeCount = (activeMain.data?.length ?? 0) + (activeBranches.data?.length ?? 0);
+  if (activeCount >= activeLimit) {
+    return NextResponse.json({ error: `You can run at most ${activeLimit} active previews across all projects and branches. Stop another preview first.` }, { status: 429 });
   }
 
   const { data: environmentRows, error: envError } = await supabase
@@ -132,7 +136,8 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
       }
     }
 
-    await sandbox.update({ networkPolicy: "deny-all", resources: { vcpus: 1 }, timeout: SANDBOX_TIMEOUT_MS, ports: PREVIEW_PORTS });
+    await sandbox.extendTimeout(SANDBOX_TIMEOUT_MS);
+    await sandbox.update({ networkPolicy: "deny-all" });
     const projectDirectory = `${SANDBOX_CWD}/${project.repository_name}`;
     const manifestResult = await sandbox.runCommand({
       cmd: "cat", args: ["package.json"], cwd: projectDirectory, timeoutMs: 5_000,
@@ -158,19 +163,22 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
       return NextResponse.json({ error: "No supported dev, preview, or start script was found in package.json." }, { status: 422 });
     }
 
+    let install;
     await sandbox.update({ networkPolicy: repositoryNetworkPolicy });
-    const install = await sandbox.runCommand({
-      cmd: runtimeConfig.installCommand,
-      args: runtimeConfig.installArgs,
-      cwd: projectDirectory,
-      timeoutMs: 45_000,
-    });
+    try {
+      install = await sandbox.runCommand({
+        cmd: runtimeConfig.installCommand,
+        args: runtimeConfig.installArgs,
+        cwd: projectDirectory,
+        timeoutMs: 45_000,
+      });
+    } finally {
+      await sandbox.update({ networkPolicy: "deny-all" });
+    }
     if (install.exitCode !== 0) {
       const output = (await install.stderr()).slice(-2_000);
       return NextResponse.json({ error: `Dependency installation failed with ${runtimeConfig.packageManager}: ${output || "non-zero exit code"}` }, { status: 422 });
     }
-
-    await sandbox.update({ networkPolicy: "deny-all" });
     const diskUsage = await sandbox.runCommand({ cmd: "du", args: ["-sm", "--exclude=.git", "."], cwd: projectDirectory, timeoutMs: 10_000 });
     const diskUsageMb = Number((await diskUsage.stdout()).trim().split(/\\s+/)[0]);
     const storageLimitMb = Number(process.env.MAX_SANDBOX_STORAGE_MB ?? 1024);
@@ -189,18 +197,28 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
       timeoutMs: 10_000,
     });
 
-    const terminalToken = randomBytes(32).toString("base64url");
-    let encryptedTerminalToken: string;
-    try { encryptedTerminalToken = encryptEnvironmentValue(terminalToken); }
-    catch { return NextResponse.json({ error: "Set ENV_ENCRYPTION_KEY before starting previews. Generate it with: openssl rand -base64 32" }, { status: 503 }); }
-    await sandbox.writeFiles([{ path: "/tmp/repo-preview-terminal-server.mjs", content: Buffer.from(TERMINAL_SERVER_SOURCE, "utf8") }]);
+    await sandbox.writeFiles([{ path: "/tmp/repo-preview-terminal-server.cjs", content: Buffer.from(TERMINAL_SERVER_SOURCE, "utf8") }]);
     await sandbox.runCommand({
       cmd: "node",
-      args: ["/tmp/repo-preview-terminal-server.mjs", terminalToken, String(TERMINAL_PORT), projectDirectory],
+      args: ["/tmp/repo-preview-terminal-server.cjs", terminalToken, String(TERMINAL_PORT), projectDirectory],
       env: { REPO_PREVIEW_ORIGIN: new URL(_request.url).origin },
       detached: true,
       timeoutMs: 5_000,
     });
+
+    const previewReady = await waitForSandboxPort(sandbox, runtimeConfig.port);
+    const terminalReady = previewReady && await waitForSandboxPort(sandbox, TERMINAL_PORT, 6);
+    if (!previewReady || !terminalReady) {
+      await sandbox.stop().catch(() => undefined);
+      await supabase.from("sandbox_sessions").update({
+        status: "failed",
+        preview_url: null,
+        preview_port: null,
+        terminal_token_encrypted: null,
+        stopped_at: new Date().toISOString(),
+      }).eq("id", session.id);
+      return NextResponse.json({ error: "The preview or interactive terminal did not become ready. Check its logs and try again." }, { status: 502 });
+    }
 
     const previewUrl = sandbox.domain(runtimeConfig.port);
     const expiresAt = new Date(Date.now() + PREVIEW_IDLE_TIMEOUT_MS).toISOString();
@@ -225,6 +243,7 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
       expiresAt,
     });
   } catch (error) {
+    await sandbox?.update({ networkPolicy: "deny-all" }).catch(() => undefined);
     console.error("Preview startup failed", error);
     return NextResponse.json({ error: "Could not start this preview. Verify the Vercel Sandbox configuration and repository scripts." }, { status: 502 });
   }
