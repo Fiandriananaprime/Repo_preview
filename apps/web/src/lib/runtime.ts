@@ -142,7 +142,7 @@ export function detectPythonRuntime(
 
   let framework: string;
   let script: string;
-  let port = 8000;
+  const port = 8000;
   let runArgs: string[];
   const python = "/tmp/repo-preview-venv/bin/python";
 
@@ -156,15 +156,15 @@ export function detectPythonRuntime(
     if (!entry) return null;
     framework = "fastapi";
     script = entry;
-    const module = entry.replace(/\.py$/, "").replaceAll("/", ".");
-    runArgs = ["-m", "uvicorn", `${module}:app`, "--host", "0.0.0.0", "--port", String(port)];
+    const modulePath = entry.replace(/\.py$/, "").replaceAll("/", ".");
+    runArgs = ["-m", "uvicorn", `${modulePath}:app`, "--host", "0.0.0.0", "--port", String(port)];
   } else if (hasFlask) {
     const entry = ["app.py", "wsgi.py", "src/app.py", "application.py"].find((name) => files.has(name));
     if (!entry) return null;
     framework = "flask";
     script = entry;
     const module = entry.replace(/\.py$/, "").replaceAll("/", ".");
-    runArgs = ["-m", "flask", "--app", module, "run", "--host", "0.0.0.0", "--port", String(port)];
+    runArgs = ["-m", "flask", "--app", modulePath, "run", "--host", "0.0.0.0", "--port", String(port)];
   } else {
     const entry = ["main.py", "app.py", "server.py"].find((name) => files.has(name));
     if (entry) {
