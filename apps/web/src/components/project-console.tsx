@@ -80,8 +80,11 @@ export function ProjectConsole({ project, initialSession }: { project: Project; 
   const running = session?.status === "running" && Boolean(session.preview_url);
   const visibleFiles = fileList.filter((path) => path.toLowerCase().includes(fileQuery.toLowerCase()));
   const editorExtensions = selectedFile.endsWith(".json") ? [json()]
-    : /\\.(tsx?|jsx?)$/.test(selectedFile) ? [javascript({ jsx: true, typescript: /\\.tsx?$/.test(selectedFile) })]
-    : /\\.html?$/.test(selectedFile) ? [html()]\n    : /\\.css$/.test(selectedFile) ? [css()]\n    : /\\.md$/.test(selectedFile) ? [markdown()]\n    : /\\.py$/.test(selectedFile) ? [python()] : [];
+    : /\.(tsx?|jsx?)$/.test(selectedFile) ? [javascript({ jsx: true, typescript: /\.tsx?$/.test(selectedFile) })]
+    : /\.html?$/.test(selectedFile) ? [html()]
+    : /\.css$/.test(selectedFile) ? [css()]
+    : /\.md$/.test(selectedFile) ? [markdown()]
+    : /\.py$/.test(selectedFile) ? [python()] : [];
 
   const request = useCallback(async (url: string, init?: RequestInit) => {
     const response = await fetch(url, { cache: "no-store", ...init });
@@ -316,7 +319,7 @@ export function ProjectConsole({ project, initialSession }: { project: Project; 
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ path: selectedFile, content: fileContent }),
       });
-      const requiresRestart = /(^|\/)(package\\.json|package-lock\\.json|pnpm-lock\\.yaml|yarn\\.lock|bun\\.lockb?|next\\.config\\.[^/]+|vite\\.config\\.[^/]+|astro\\.config\\.[^/]+|tsconfig\\.json|\.env(?:\.[^/]*)?)$/.test(selectedFile);
+      const requiresRestart = /(^|\/)(package\.json|package-lock\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|next\.config\.[^/]+|vite\.config\.[^/]+|astro\.config\.[^/]+|tsconfig\.json|\.env(?:\.[^/]*)?)$/.test(selectedFile);
       if (running && requiresRestart) {
         const data = await request(`/api/projects/${project.id}/restart`, { method: "POST" });
         setSession((current) => current ? { ...current, preview_url: data.previewUrl, preview_port: data.port, expires_at: data.expiresAt } : current);
