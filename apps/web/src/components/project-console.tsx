@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft, Camera, ExternalLink, FileCode2,
-  FilePlus2, Folder, Github, HardDriveUpload, History, Play,
+  FilePlus2, Folder, GitBranch, Github, HardDriveUpload, History, Play,
   RefreshCw, Save, Settings2, Square, TerminalSquare, Trash2, X,
 } from "lucide-react";
 import type { FitAddon } from "@xterm/addon-fit";
@@ -29,6 +29,7 @@ type Session = {
 } | null;
 
 type Version = { sha: string; createdAt: string; message: string };
+type BranchPreview = { id: string; preview_key: string; source_ref: string; source_type: "branch" | "pull_request"; preview_url: string | null; preview_port: number | null; status: string; expires_at: string | null };
 type EnvVariable = { name: string; updated_at: string };
 
 const tabs = [
@@ -37,6 +38,7 @@ const tabs = [
   { id: "files", label: "Files", icon: FileCode2 },
   { id: "logs", label: "Logs", icon: History },
   { id: "environment", label: "Environment", icon: Settings2 },
+  { id: "branches", label: "Branches & PRs", icon: GitBranch },
   { id: "history", label: "History", icon: History },
   { id: "settings", label: "Settings", icon: Settings2 },
 ] as const;
@@ -59,6 +61,9 @@ export function ProjectConsole({ project, initialSession }: { project: Project; 
   const [envName, setEnvName] = useState("");
   const [envValue, setEnvValue] = useState("");
   const [versions, setVersions] = useState<Version[]>([]);
+  const [branchPreviews, setBranchPreviews] = useState<BranchPreview[]>([]);
+  const [branchRef, setBranchRef] = useState("");
+  const [branchType, setBranchType] = useState<"branch" | "pull_request">("branch");
   const terminalHost = useRef<HTMLDivElement>(null);
   const terminalRef = useRef<Terminal | null>(null);
   const socketRef = useRef<WebSocket | null>(null);
@@ -179,6 +184,13 @@ export function ProjectConsole({ project, initialSession }: { project: Project; 
     void request(`/api/projects/${project.id}/env`)
       .then((data) => setEnvList(data.variables || []))
       .catch((cause) => setError(cause instanceof Error ? cause.message : "Could not load variables."));
+  }, [project.id, request, tab]);
+
+  useEffect(() => {
+    if (tab !== "branches") return;
+    void request(`/api/projects/${project.id}/previews`)
+      .then((data) => setBranchPreviews(data.previews || []))
+      .catch((cause) => setError(cause instanceof Error ? cause.message : "Could not load branch previews."));
   }, [project.id, request, tab]);
 
   const loadVersions = useCallback(async () => {
@@ -354,6 +366,55 @@ export function ProjectConsole({ project, initialSession }: { project: Project; 
     }
   }
 
+  async function createBranchPreview() {
+    if (!branchRef.trim()) return;
+    setBusy("branch");
+    setError("");
+    try {
+      const data = await request(`/api/projects/${project.id}/previews`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ref: branchRef, type: branchType }),
+      });
+      setBranchPreviews((current) => [data.preview, ...current]);
+      setBranchRef("");
+      setNotice(`Preview ready · ${data.framework} · ${data.packageManager}`);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not create branch preview.");
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function stopBranchPreview(previewId: string) {
+    setBusy(previewId);
+    try {
+      await request(`/api/projects/${project.id}/previews/${previewId}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "stop" }),
+      });
+      setBranchPreviews((current) => current.map((item) => item.id === previewId ? { ...item, status: "stopped", preview_url: null, preview_port: null } : item));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not stop branch preview.");
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function deleteBranchPreview(previewId: string) {
+    if (!window.confirm("Delete this branch preview and its Sandbox?")) return;
+    setBusy(previewId);
+    try {
+      await request(`/api/projects/${project.id}/previews/${previewId}`, { method: "DELETE" });
+      setBranchPreviews((current) => current.filter((item) => item.id !== previewId));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not delete branch preview.");
+    } finally {
+      setBusy("");
+    }
+  }
+
   async function saveVersion() {
     setBusy("history");
     try {
@@ -513,6 +574,30 @@ export function ProjectConsole({ project, initialSession }: { project: Project; 
             <h2 className="text-sm font-semibold text-white">Environment variables</h2><p className="mt-1 text-xs leading-relaxed text-slate-500">Values are encrypted with AES-256-GCM at rest and are never returned to the browser. Changes apply after a preview restart.</p>
             <div className="mt-5 grid gap-2 sm:grid-cols-[1fr_1.5fr_auto]"><input value={envName} onChange={(event)=>setEnvName(event.target.value)} placeholder="API_BASE_URL" className="rounded-lg border border-white/10 bg-[#060a0f] px-3 py-2 text-xs outline-none"/><input value={envValue} onChange={(event)=>setEnvValue(event.target.value)} placeholder="Value (hidden while typing)" type="password" className="rounded-lg border border-white/10 bg-[#060a0f] px-3 py-2 text-xs outline-none"/><button onClick={()=>void saveEnvironmentVariable()} disabled={busy==="env"||!envName||!envValue} className="rounded-lg bg-[#72f5d1] px-4 py-2 text-xs font-semibold text-[#04100d] disabled:opacity-40">Save</button></div>
             <div className="mt-5 divide-y divide-white/[0.07]">{envList.map((item)=><div key={item.name} className="flex items-center justify-between py-3"><div><p className="font-mono text-xs text-slate-200">{item.name}</p><p className="mt-1 text-[10px] text-slate-600">Encrypted · updated {new Date(item.updated_at).toLocaleString()}</p></div><button onClick={()=>void deleteEnvironmentVariable(item.name)} aria-label={`Delete ${item.name}`} className="rounded-md p-2 text-slate-500 hover:bg-rose-400/10 hover:text-rose-300"><Trash2 size={13}/></button></div>)}</div>
+          </section>
+        )}
+
+        {tab === "branches" && (
+          <section className="rounded-xl border border-white/[0.08] bg-[#0a1017] p-5">
+            <div className="mb-5">
+              <h2 className="text-sm font-semibold text-white">Independent branch and pull request previews</h2>
+              <p className="mt-1 text-xs text-slate-500">Each preview gets its own isolated Sandbox, URL and lifecycle. The account limit of two active previews includes the main preview.</p>
+            </div>
+            <div className="grid gap-2 sm:grid-cols-[180px_1fr_auto]">
+              <select value={branchType} onChange={(event)=>setBranchType(event.target.value as "branch" | "pull_request")} className="rounded-lg border border-white/10 bg-[#060a0f] px-3 py-2 text-xs text-slate-200 outline-none"><option value="branch">Git branch</option><option value="pull_request">Pull request #</option></select>
+              <input value={branchRef} onChange={(event)=>setBranchRef(event.target.value)} placeholder={branchType==="branch"?"feature/my-branch":"42"} className="rounded-lg border border-white/10 bg-[#060a0f] px-3 py-2 text-xs text-slate-200 outline-none"/>
+              <button onClick={()=>void createBranchPreview()} disabled={!branchRef.trim()||busy==="branch"} className="rounded-lg bg-[#72f5d1] px-4 py-2 text-xs font-semibold text-[#04100d] disabled:opacity-40">{busy==="branch"?"Creating…":"Create preview"}</button>
+            </div>
+            <div className="mt-5 divide-y divide-white/[0.07]">
+              {branchPreviews.length===0 ? <p className="py-8 text-center text-xs text-slate-500">No branch previews yet.</p> : branchPreviews.map((item)=><div key={item.id} className="flex flex-wrap items-center justify-between gap-3 py-4">
+                <div className="min-w-0"><div className="flex items-center gap-2"><GitBranch size={13} className="text-[#72f5d1]"/><p className="truncate text-xs font-medium text-slate-200">{item.source_type==="pull_request"?"Pull request":"Branch"} · {item.preview_key.replace(/^(branch|pr):/,"")}</p><span className="rounded-full bg-white/[0.06] px-2 py-1 text-[9px] text-slate-400">{item.status}</span></div><p className="mt-1 truncate text-[10px] text-slate-500">{item.preview_url||item.source_ref}</p></div>
+                <div className="flex gap-2">
+                  {item.preview_url&&<a href={item.preview_url} target="_blank" rel="noreferrer" className="rounded-lg border border-white/10 px-3 py-2 text-[10px] hover:bg-white/5">Open <ExternalLink size={10} className="ml-1 inline"/></a>}
+                  {item.status==="running"&&<button onClick={()=>void stopBranchPreview(item.id)} disabled={busy===item.id} className="rounded-lg border border-white/10 px-3 py-2 text-[10px] hover:bg-white/5">Stop</button>}
+                  <button onClick={()=>void deleteBranchPreview(item.id)} disabled={busy===item.id} className="rounded-lg border border-rose-400/20 px-3 py-2 text-[10px] text-rose-300 hover:bg-rose-400/10">Delete</button>
+                </div>
+              </div>)}
+            </div>
           </section>
         )}
 
