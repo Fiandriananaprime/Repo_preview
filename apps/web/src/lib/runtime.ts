@@ -46,7 +46,7 @@ function detectFramework(manifest: PackageManifest): string {
 }
 
 function detectPort(script: string, framework: string, scriptName: string): number {
-  const match = script.match(/(?:--port(?:=|\\s+)|-p\\s+)(\\d{2,5})/);
+  const match = script.match(/(?:--port(?:=|\s+)|-p\s+)(\d{2,5})/);
   if (match) {
     const port = Number(match[1]);
     if (EXPOSED_PORTS.has(port)) return port;
