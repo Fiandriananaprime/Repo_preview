@@ -126,7 +126,7 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
     } catch {
       const config = {
         name: sandboxName(id),
-        image: "vercel/sandbox/node:22",
+        image: "vercel/sandbox/universal",
         ports: PREVIEW_PORTS,
         networkPolicy: repositoryNetworkPolicy,
         persistent: true,
@@ -237,7 +237,7 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
       cmd: "bash",
       args: ["-lc", launchScript],
       cwd: projectDirectory,
-      env: { ...projectEnv, HOST: "0.0.0.0", HOSTNAME: "0.0.0.0", PORT: String(runtimeConfig.port) },
+      env: { ...projectEnv, HOST: "0.0.0.0", HOSTNAME: "0.0.0.0", PORT: String(runtimeConfig.port), ...(runtimeConfig.kind === "python" ? { PYTHONPATH: projectDirectory } : {}) },
       detached: true,
       timeoutMs: 10_000,
     });
