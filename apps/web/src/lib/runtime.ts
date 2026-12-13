@@ -17,6 +17,8 @@ type PackageManifest = {
   packageManager?: string;
 };
 
+const EXPOSED_PORTS = new Set([3000, 4173, 4200, 4321, 5000, 5173, 8000, 8080]);
+
 const DEFAULT_PORTS: Record<string, number> = {
   next: 3000,
   nuxt: 3000,
@@ -43,12 +45,13 @@ function detectFramework(manifest: PackageManifest): string {
     .find((name) => Boolean(dependencies[name])) ?? "node";
 }
 
-function detectPort(script: string, framework: string): number {
-  const match = script.match(/(?:--port(?:=|\s+)|-p\s+)(\d{2,5})/);
+function detectPort(script: string, framework: string, scriptName: string): number {
+  const match = script.match(/(?:--port(?:=|\\s+)|-p\\s+)(\\d{2,5})/);
   if (match) {
     const port = Number(match[1]);
-    if (port >= 1024 && port <= 65535) return port;
+    if (EXPOSED_PORTS.has(port)) return port;
   }
+  if (framework === "vite" && scriptName === "preview") return 4173;
   return DEFAULT_PORTS[framework] ?? 3000;
 }
 
@@ -68,7 +71,7 @@ export function detectNodeRuntime(packageJson: string, fileNames: string[]): Run
   if (!script) return null;
 
   const scriptValue = scripts[script] as string;
-  const port = detectPort(scriptValue, framework);
+  const port = detectPort(scriptValue, framework, script);
   let installCommand: string;
   let installArgs: string[];
   switch (packageManager) {
@@ -78,7 +81,9 @@ export function detectNodeRuntime(packageJson: string, fileNames: string[]): Run
       break;
     case "yarn":
       installCommand = "corepack";
-      installArgs = ["yarn", "install", "--ignore-scripts", ...(files.has(".yarnrc.yml") ? ["--immutable"] : ["--frozen-lockfile"])];
+      installArgs = ["yarn", "install", "--ignore-scripts"];
+      if (files.has(".yarnrc.yml") && files.has("yarn.lock")) installArgs.push("--immutable");
+      else if (files.has("yarn.lock")) installArgs.push("--frozen-lockfile");
       break;
     case "bun":
       installCommand = "npx";
@@ -101,7 +106,9 @@ export function detectNodeRuntime(packageJson: string, fileNames: string[]): Run
         : ["--yes", "bun", "run", script];
 
   if (framework === "next") runArgs.push("--", "--hostname", "0.0.0.0", "--port", String(port));
-  else if (["vite", "astro", "@angular/cli"].includes(framework)) runArgs.push("--", "--host", "0.0.0.0", "--port", String(port));
+  else if (["vite", "astro", "@angular/cli", "nuxt", "@sveltejs/kit", "remix"].includes(framework)) {
+    runArgs.push("--", "--host", "0.0.0.0", "--port", String(port));
+  }
 
   return { framework, packageManager, script, port, installCommand, installArgs, runCommand, runArgs };
 }
