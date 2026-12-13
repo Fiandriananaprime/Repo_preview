@@ -1,9 +1,13 @@
+import type { createClient } from "@/lib/supabase/server";
+
+type ServerSupabaseClient = Awaited<ReturnType<typeof createClient>>;
+
 type ReservationResult =
   | { reservationId: string; error?: never }
   | { reservationId: null; error: "limit" | "database" };
 
 export async function reservePreviewSlot(
-  supabase: { rpc: (name: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }> },
+  supabase: ServerSupabaseClient,
   limit: number,
 ): Promise<ReservationResult> {
   const { data, error } = await supabase.rpc("reserve_preview_slot", { p_limit: limit });
@@ -13,7 +17,7 @@ export async function reservePreviewSlot(
 }
 
 export async function releasePreviewSlot(
-  supabase: { rpc: (name: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }> },
+  supabase: ServerSupabaseClient,
   reservationId: string,
 ): Promise<void> {
   const { error } = await supabase.rpc("release_preview_slot", { p_reservation_id: reservationId });
