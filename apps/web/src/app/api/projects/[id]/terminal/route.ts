@@ -10,7 +10,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const access = await getOwnedSandbox(id);
   if ("error" in access) return NextResponse.json({ error: access.error }, { status: access.status });
 
-  if (!(await allowRequest(access.supabase, "terminal", 30, 60_000))) return NextResponse.json({ error: "Terminal command rate limit reached. Wait a minute and try again." }, { status: 429 });
+  if (!(await allowRequest(access.userId, "terminal", 30, 60_000))) return NextResponse.json({ error: "Terminal command rate limit reached. Wait a minute and try again." }, { status: 429 });
 
   let body: { command?: unknown; cwd?: unknown };
   try {
