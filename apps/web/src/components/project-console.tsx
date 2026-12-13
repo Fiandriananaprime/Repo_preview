@@ -138,6 +138,26 @@ export function ProjectConsole({ project, initialSession }: { project: Project; 
     }
   }, [project.id, request]);
 
+  const restartPreview = useCallback(async () => {
+    setBusy("restart");
+    setError("");
+    try {
+      const data = await request(`/api/projects/${project.id}/restart`, { method: "POST" });
+      setSession((current) => current ? {
+        ...current,
+        status: "running",
+        preview_url: data.previewUrl,
+        preview_port: data.port,
+        expires_at: data.expiresAt,
+      } : current);
+      setNotice("Preview restarted successfully.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not restart preview.");
+    } finally {
+      setBusy("");
+    }
+  }, [project.id, request]);
+
   const stopPreview = useCallback(async () => {
     setBusy("stop");
     setError("");
@@ -288,9 +308,16 @@ export function ProjectConsole({ project, initialSession }: { project: Project; 
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ path: selectedFile, content: fileContent }),
       });
-      setNotice(`Saved ${selectedFile}.`);
+      const requiresRestart = /(^|\/)(package\\.json|package-lock\\.json|pnpm-lock\\.yaml|yarn\\.lock|bun\\.lockb?|next\\.config\\.[^/]+|vite\\.config\\.[^/]+|astro\\.config\\.[^/]+|tsconfig\\.json|\.env(?:\.[^/]*)?)$/.test(selectedFile);
+      if (running && requiresRestart) {
+        const data = await request(`/api/projects/${project.id}/restart`, { method: "POST" });
+        setSession((current) => current ? { ...current, preview_url: data.previewUrl, preview_port: data.port, expires_at: data.expiresAt } : current);
+        setNotice(`Saved ${selectedFile} and restarted the preview.`);
+      } else {
+        setNotice(`Saved ${selectedFile}. The development server will hot-reload when supported.`);
+      }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not save file.");
+      setError(cause instanceof Error ? cause.message : "Could not save file or restart preview.");
     } finally {
       setBusy("");
     }
@@ -513,7 +540,7 @@ export function ProjectConsole({ project, initialSession }: { project: Project; 
           </a>
           {running ? (
             <>
-              <button onClick={() => void restart()} disabled={Boolean(busy)} className="rounded-lg border border-white/10 px-3 py-2 text-xs hover:bg-white/5 disabled:opacity-40"><RefreshCw size={13} className="mr-1 inline" /> Restart</button>
+              <button onClick={() => void restartPreview()} disabled={Boolean(busy)} className="rounded-lg border border-white/10 px-3 py-2 text-xs hover:bg-white/5 disabled:opacity-40"><RefreshCw size={13} className="mr-1 inline" /> Restart</button>
               <button onClick={() => void stopPreview()} disabled={Boolean(busy)} className="rounded-lg border border-white/10 px-3 py-2 text-xs hover:bg-white/5 disabled:opacity-40"><Square size={12} className="mr-1 inline" /> Stop</button>
             </>
           ) : (
