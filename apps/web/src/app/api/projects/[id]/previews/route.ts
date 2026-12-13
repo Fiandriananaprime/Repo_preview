@@ -7,6 +7,7 @@ import { getGithubInstallationToken } from "@/lib/github-app";
 import { decryptEnvironmentRows, encryptEnvironmentValue } from "@/lib/env-secrets";
 import { detectRuntime } from "@/lib/runtime";
 import { allowRequest } from "@/lib/request-guard";
+import { reservePreviewSlot, releasePreviewSlot } from "@/lib/preview-reservations";
 import { recordPreviewUsage, writeProjectNotification } from "@/lib/project-telemetry";
 import { TERMINAL_PORT, TERMINAL_SERVER_SOURCE } from "@/lib/terminal-server-source";
 import {
@@ -105,18 +106,6 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     expires_at: null,
   }).eq("status", "running").lt("expires_at", activeSince);
 
-  const [activeMain, activeBranches] = await Promise.all([
-    access.supabase.from("sandbox_sessions").select("id").eq("status", "running"),
-    access.supabase.from("project_previews").select("id").eq("status", "running"),
-  ]);
-  if (activeMain.error || activeBranches.error) {
-    return NextResponse.json({ error: "Could not verify your active preview quota." }, { status: 500 });
-  }
-  const maxActive = maxActivePreviewsPerUser();
-  if ((activeMain.data?.length ?? 0) + (activeBranches.data?.length ?? 0) >= maxActive) {
-    return NextResponse.json({ error: `Your account has reached the limit of ${maxActive} active previews. Stop or delete another preview first.` }, { status: 429 });
-  }
-
   let installationToken: string | null = null;
   try {
     if (access.project.is_private) {
@@ -172,6 +161,15 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     resources: { vcpus: 1 as const },
     tags: { app: "repo-preview", projectId: id, previewId },
   };
+
+  const reservation = await reservePreviewSlot(access.supabase, maxActivePreviewsPerUser());
+  if (!reservation.reservationId) {
+    return NextResponse.json({
+      error: reservation.error === "limit"
+        ? `Your account has reached the limit of ${maxActivePreviewsPerUser()} active previews. Stop or delete another preview first.`
+        : "Could not reserve an active preview slot. Apply the atomic preview reservation migration first.",
+    }, { status: reservation.error === "limit" ? 429 : 500 });
+  }
 
   let sandbox: Sandbox | null = null;
   try {
@@ -345,5 +343,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     await writeProjectNotification(access.supabase, { ownerId: access.userId, projectId: id, previewId, type: "preview_failed", title: "Branch preview failed", message });
     await recordPreviewUsage(access.supabase, { ownerId: access.userId, projectId: id, previewId, kind: "branch", event: "failed" });
     return NextResponse.json({ error: message.slice(0, 1_000) }, { status: 502 });
+  } finally {
+    await releasePreviewSlot(access.supabase, reservation.reservationId);
   }
 }
