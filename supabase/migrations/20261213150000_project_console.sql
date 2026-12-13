@@ -40,3 +40,6 @@ create index if not exists project_environment_variables_project_id_idx
 
 comment on table public.project_environment_variables is
   'Encrypted project environment variables. Values are encrypted by the application with AES-256-GCM.';
+
+alter table if exists public.sandbox_sessions
+  add column if not exists terminal_token_encrypted text;
