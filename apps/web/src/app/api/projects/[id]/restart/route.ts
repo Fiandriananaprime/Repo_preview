@@ -12,7 +12,7 @@ function shellQuote(value: string) {
   return `'${value.replaceAll("'", "'\\''")}'`;
 }
 
-export async function POST(_request: Request, context: { params: Promise<{ id: string }> }) {
+export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   const { id } = await context.params;
   const access = await getOwnedSandbox(id);
   if ("error" in access) return NextResponse.json({ error: access.error }, { status: access.status });
@@ -21,6 +21,12 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
   }
   if (!(await allowRequest(access.supabase, "preview-restart", 5, 60_000))) {
     return NextResponse.json({ error: "Too many restart requests. Wait a minute and try again." }, { status: 429 });
+  }
+
+  let body: { reinstallDependencies?: unknown } = {};
+  try { body = await request.json(); } catch { /* Empty body means a full restart. */ }
+  if (body.reinstallDependencies !== undefined && typeof body.reinstallDependencies !== "boolean") {
+    return NextResponse.json({ error: "reinstallDependencies must be a boolean." }, { status: 400 });
   }
 
   const { data: environmentRows, error: envError } = await access.supabase
@@ -34,63 +40,66 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
   catch { return NextResponse.json({ error: "Could not decrypt environment variables. Verify ENV_ENCRYPTION_KEY." }, { status: 503 }); }
 
   try {
-    await access.sandbox.update({ networkPolicy: repositoryNetworkPolicy });
-    let install;
-    try {
-      const manifest = await access.sandbox.runCommand({
-        cmd: "cat", args: ["package.json"], cwd: access.cwd, timeoutMs: 5_000,
-      });
-      if (manifest.exitCode !== 0) return NextResponse.json({ error: "package.json is missing." }, { status: 422 });
-      const listing = await access.sandbox.runCommand({
-        cmd: "find", args: [".", "-maxdepth", "1", "-type", "f", "-printf", "%f\\n"],
-        cwd: access.cwd, timeoutMs: 5_000,
-      });
-      if (listing.exitCode !== 0) return NextResponse.json({ error: "Could not inspect package manager lockfiles." }, { status: 502 });
-      const files = (await listing.stdout()).split("\n").map((name) => name.trim()).filter(Boolean);
-      const runtime = detectNodeRuntime(await manifest.stdout(), files);
-      if (!runtime) return NextResponse.json({ error: "No dev, preview or start script was found." }, { status: 422 });
-      install = await access.sandbox.runCommand({
-        cmd: runtime.installCommand,
-        args: runtime.installArgs,
-        cwd: access.cwd,
-        timeoutMs: 45_000,
-      });
-      if (install.exitCode !== 0) {
-        return NextResponse.json({ error: (await install.stderr()).slice(-2_000) || "Dependency installation failed." }, { status: 422 });
+    await access.sandbox.update({ networkPolicy: "deny-all" });
+    const manifest = await access.sandbox.runCommand({
+      cmd: "cat", args: ["package.json"], cwd: access.cwd, timeoutMs: 5_000,
+    });
+    if (manifest.exitCode !== 0) return NextResponse.json({ error: "package.json is missing." }, { status: 422 });
+    const listing = await access.sandbox.runCommand({
+      cmd: "find", args: [".", "-maxdepth", "1", "-type", "f", "-printf", "%f\\n"],
+      cwd: access.cwd, timeoutMs: 5_000,
+    });
+    if (listing.exitCode !== 0) return NextResponse.json({ error: "Could not inspect package manager lockfiles." }, { status: 502 });
+    const files = (await listing.stdout()).split("\n").map((name) => name.trim()).filter(Boolean);
+    const runtimeConfig = detectNodeRuntime(await manifest.stdout(), files);
+    if (!runtimeConfig) return NextResponse.json({ error: "No dev, preview or start script was found." }, { status: 422 });
+
+    if (body.reinstallDependencies !== false) {
+      await access.sandbox.update({ networkPolicy: repositoryNetworkPolicy });
+      try {
+        const install = await access.sandbox.runCommand({
+          cmd: runtimeConfig.installCommand,
+          args: runtimeConfig.installArgs,
+          cwd: access.cwd,
+          timeoutMs: 45_000,
+        });
+        if (install.exitCode !== 0) {
+          return NextResponse.json({ error: (await install.stderr()).slice(-2_000) || "Dependency installation failed." }, { status: 422 });
+        }
+
+        const usage = await access.sandbox.runCommand({
+          cmd: "du", args: ["-sm", "--exclude=.git", "."], cwd: access.cwd, timeoutMs: 10_000,
+        });
+        const usageMb = Number((await usage.stdout()).trim().split(/\\s+/)[0]);
+        const storageLimitMb = Number(process.env.MAX_SANDBOX_STORAGE_MB ?? 1024);
+        if (usage.exitCode !== 0 || !Number.isFinite(usageMb) || usageMb > storageLimitMb) {
+          return NextResponse.json({ error: `Installed project exceeds the ${storageLimitMb} MB storage limit.` }, { status: 413 });
+        }
+      } finally {
+        await access.sandbox.update({ networkPolicy: "deny-all" });
       }
-
-      const usage = await access.sandbox.runCommand({
-        cmd: "du", args: ["-sm", "--exclude=.git", "."], cwd: access.cwd, timeoutMs: 10_000,
-      });
-      const usageMb = Number((await usage.stdout()).trim().split(/\\s+/)[0]);
-      const storageLimitMb = Number(process.env.MAX_SANDBOX_STORAGE_MB ?? 1024);
-      if (usage.exitCode !== 0 || !Number.isFinite(usageMb) || usageMb > storageLimitMb) {
-        return NextResponse.json({ error: `Installed project exceeds the ${storageLimitMb} MB storage limit.` }, { status: 413 });
-      }
-
-      const command = [runtime.runCommand, ...runtime.runArgs].map(shellQuote).join(" ");
-      const launch = await access.sandbox.runCommand({
-        cmd: "bash",
-        args: ["-lc", `if [ -f /tmp/repo-preview-preview.pid ]; then kill "$(cat /tmp/repo-preview-preview.pid)" 2>/dev/null || true; fi; sleep 1; nohup ${command} > /tmp/repo-preview-preview.log 2>&1 < /dev/null & echo $! > /tmp/repo-preview-preview.pid`],
-        cwd: access.cwd,
-        env: { ...projectEnv, HOST: "0.0.0.0", HOSTNAME: "0.0.0.0", PORT: String(runtime.port) },
-        detached: true,
-        timeoutMs: 10_000,
-      });
-      if (launch.exitCode !== 0) return NextResponse.json({ error: "Could not relaunch the preview process." }, { status: 502 });
-
-      const previewUrl = access.sandbox.domain(runtime.port);
-      const expiresAt = new Date(Date.now() + PREVIEW_IDLE_TIMEOUT_MS).toISOString();
-      const { error } = await access.supabase.from("sandbox_sessions").update({
-        preview_url: previewUrl,
-        preview_port: runtime.port,
-        expires_at: expiresAt,
-      }).eq("id", access.session.id);
-      if (error) return NextResponse.json({ error: "Preview restarted but session status could not be updated." }, { status: 500 });
-      return NextResponse.json({ restarted: true, previewUrl, port: runtime.port, expiresAt });
-    } finally {
-      await access.sandbox.update({ networkPolicy: "deny-all" });
     }
+
+    const command = [runtimeConfig.runCommand, ...runtimeConfig.runArgs].map(shellQuote).join(" ");
+    const launch = await access.sandbox.runCommand({
+      cmd: "bash",
+      args: ["-lc", `if [ -f /tmp/repo-preview-preview.pid ]; then kill "$(cat /tmp/repo-preview-preview.pid)" 2>/dev/null || true; fi; sleep 1; nohup ${command} > /tmp/repo-preview-preview.log 2>&1 < /dev/null & echo $! > /tmp/repo-preview-preview.pid`],
+      cwd: access.cwd,
+      env: { ...projectEnv, HOST: "0.0.0.0", HOSTNAME: "0.0.0.0", PORT: String(runtimeConfig.port) },
+      detached: true,
+      timeoutMs: 10_000,
+    });
+    if (launch.exitCode !== 0) return NextResponse.json({ error: "Could not relaunch the preview process." }, { status: 502 });
+
+    const previewUrl = access.sandbox.domain(runtimeConfig.port);
+    const expiresAt = new Date(Date.now() + PREVIEW_IDLE_TIMEOUT_MS).toISOString();
+    const { error } = await access.supabase.from("sandbox_sessions").update({
+      preview_url: previewUrl,
+      preview_port: runtimeConfig.port,
+      expires_at: expiresAt,
+    }).eq("id", access.session.id);
+    if (error) return NextResponse.json({ error: "Preview restarted but session status could not be updated." }, { status: 500 });
+    return NextResponse.json({ restarted: true, previewUrl, port: runtimeConfig.port, expiresAt });
   } catch (error) {
     await access.sandbox.update({ networkPolicy: "deny-all" }).catch(() => undefined);
     console.error("Preview restart failed", error);
