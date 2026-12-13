@@ -1,75 +1,66 @@
 # Repo Preview
 
-Repo Preview is a cloud development workspace for importing public GitHub repositories and running previews in isolated Vercel Sandbox microVMs.
+A workspace for importing GitHub repositories, running isolated previews, and managing saved projects.
 
 ## Monorepo
 
-| Path | Responsibility |
-| --- | --- |
-| apps/web | Next.js App Router, dashboard, authentication, and project APIs |
-| apps/api | Fastify API process |
-| packages/database | Prisma schema and PostgreSQL migrations |
-| docs | Architecture, contribution, testing, and troubleshooting guides |
+- `apps/web`: Next.js App Router + Tailwind CSS dashboard.
+- `apps/api`: Fastify API for project orchestration.
+- `packages/database`: Prisma schema and PostgreSQL models.
+- `docs`: architecture and security requirements.
 
-## Features
+## Local development
 
-- Supabase authentication and per-user project ownership protected by RLS.
-- Import public GitHub repositories into dedicated persistent Vercel Sandboxes.
-- Three-project early-access quota.
-- Node.js dependency installation with lifecycle scripts disabled.
-- Development previews on port 3000.
-- Stop, delete, and safe fast-forward upstream sync.
-- Request/response sandbox terminal with a 30-second command limit.
-- Text file browser and editor with a 200 KB file limit.
-- Path validation and symlink-aware project-root containment checks.
+Requirements: Node.js 22 LTS and pnpm 9.15.9.
 
-## Limitations
+```bash
+corepack enable
+corepack prepare pnpm@9.15.9 --activate
+pnpm install
+pnpm --filter @repo-preview/web dev
+pnpm --filter @repo-preview/api dev
+```
 
-- Private repositories require a GitHub App installation flow.
-- Runtime currently supports Node.js projects with a package.json, npm, and a dev or start script.
-- Preview port is fixed at 3000.
-- Terminal is not a persistent interactive PTY.
-- File editor does not support binary files.
-- Screenshot capture and production deployment are not implemented.
-- Fastify network-level end-to-end smoke tests are included. Full browser end-to-end tests and sandbox-backed tests require dedicated test adapters and credentials.
+Copy `.env.example` to `.env` and configure PostgreSQL before using database features.
 
-## Requirements
+## Features and limitations
 
-- Node.js 22
-- pnpm 9.15.9
-- Supabase project and Auth configuration
-- Vercel Sandbox enabled for deployed environments
+- Supabase authentication and per-user project ownership protected by RLS, with a three-project early-access quota.
+- Public GitHub repositories can be imported into isolated Vercel Sandbox microVMs and previewed on port 3000.
+- Node.js dependencies are installed with lifecycle scripts disabled; previews use npm and a `dev` or `start` script.
+- Projects can be stopped, deleted, and safely fast-forwarded from upstream.
+- The workspace includes a request/response terminal with a 30-second command limit and a text file editor for files up to 200 KB.
+- Terminal commands run only inside the selected project sandbox. File access rejects unsafe paths, checks project-root containment, and does not support binary files.
+- Private repositories, interactive terminal streaming, screenshot capture, and production deployment are not implemented.
 
-## Local setup
-
-    corepack enable
-    corepack prepare pnpm@9.15.9 --activate
-    pnpm install
-    copy .env.example .env
-    pnpm --filter @repo-preview/web dev
-
-Start the Fastify API separately:
-
-    pnpm --filter @repo-preview/api dev
-
-Sandbox lifecycle operations require the Vercel Sandbox environment and credentials. They are not expected to work in an ordinary local shell without that setup.
+Requirements: Node.js 22, pnpm 9.15.9, Supabase project and Auth configuration, and Vercel Sandbox enabled in deployed environments.
 
 ## Quality checks
 
-    pnpm lint
-    pnpm typecheck
-    pnpm test:unit
-    pnpm test:integration
-    pnpm test:e2e
-    pnpm test
-    pnpm build
+```bash
+pnpm lint
+pnpm typecheck
+pnpm test:unit
+pnpm test:integration
+pnpm test:e2e
+pnpm test
+pnpm build
+```
 
-See docs/testing.md, docs/contributing.md, docs/architecture.md, and docs/troubleshooting.md.
+Fastify network-level end-to-end smoke tests are included. Full browser end-to-end and sandbox-backed tests require dedicated adapters and credentials. See `docs/testing.md`, `docs/contributing.md`, `docs/architecture.md`, and `docs/troubleshooting.md`.
 
-## Help
+## Project links
 
-The in-app Help Center is available at https://repo-preview.vercel.app/help.
+- Source: https://github.com/Fiandriananaprime/Repo_preview
+- Help and support: https://repo-preview.vercel.app/help
+- License: Apache-2.0 (see `LICENSE`).
 
-## License
+## Security boundary
 
-Apache-2.0. See LICENSE.
+Repository code is untrusted and must run in an isolated Vercel Sandbox, never in the web or API process. Sandbox sessions must receive no application secrets. Upstream synchronization must detect local modifications and stop for review instead of overwriting them.
+
+## Status
+
+Current status: Supabase authentication, public GitHub import, isolated Node.js previews, preview stop/delete, safe fast-forward upstream sync, sandbox terminal and text file editing, a redesigned landing page (interactive repository URL inspector, tabbed product demo, animated sections, FAQ), a responsive workspace, and a help center with feature status are present. Private repositories, terminal streaming, screenshot capture, and production deployment are not implemented.
+
+Landing page sections live in `apps/web/src/components/landing`. Shared helpers are in `apps/web/src/lib`.
