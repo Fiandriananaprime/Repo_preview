@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { Sandbox } from "@vercel/sandbox";
-import { repositoryNetworkPolicy, sandboxName, SANDBOX_TIMEOUT_MS } from "@/lib/sandbox";
+import { PREVIEW_PORTS, repositoryNetworkPolicy, sandboxName, SANDBOX_TIMEOUT_MS } from "@/lib/sandbox";
+import { allowRequest } from "@/lib/request-guard";
 import { parseGitHubRepositoryUrl } from "@/lib/validation";
 
 export const runtime = "nodejs";
@@ -38,6 +39,8 @@ export async function POST(request: Request) {
   } catch {
     return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
   }
+
+  if (!allowRequest(`import:${auth.userId}`, 5, 60_000)) return NextResponse.json({ error: "Too many import attempts. Wait a minute and try again." }, { status: 429 });
 
   const repository = parseGitHubRepositoryUrl(body.repositoryUrl);
   if (!repository) {
@@ -103,11 +106,11 @@ export async function POST(request: Request) {
       name: sandboxName(project.id),
       image: "vercel/sandbox/node:22",
       source: { type: "git", url: repository.cloneUrl, revision: defaultBranch, depth: 1 },
-      ports: [3000, 4173, 4321, 5173, 8000, 8080],
+      ports: PREVIEW_PORTS,
       networkPolicy: repositoryNetworkPolicy,
       persistent: true,
       timeout: SANDBOX_TIMEOUT_MS,
-      resources: { vcpus: 2 },
+      resources: { vcpus: 1 },
       tags: { app: "repo-preview", projectId: project.id, ownerId: auth.userId },
     });
 
