@@ -7,7 +7,7 @@ import { PREVIEW_PORTS, repositoryNetworkPolicy, sandboxName, SANDBOX_TIMEOUT_MS
 import { parseGitHubRepositoryUrl } from "@/lib/validation";
 
 export const runtime = "nodejs";
-export const maxDuration = 90;
+export const maxDuration = 60;
 
 async function getUser() {
   const supabase = await createClient();
