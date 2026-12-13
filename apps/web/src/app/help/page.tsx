@@ -28,7 +28,7 @@ export default function HelpPage() {
           <div className="mt-5 space-y-4">
             <article><h3 className="text-sm font-medium text-slate-200">Can I preview any GitHub repository?</h3><p className="mt-1 text-xs leading-6 text-slate-400">Public GitHub repositories with a Node.js package.json and a dev or start script can be imported into an isolated sandbox. The current runtime uses npm and expects the preview server on port 3000. Terminal commands run inside the sandbox with a 30-second limit. The file editor supports text files up to 200 KB.</p></article>
             <article><h3 className="text-sm font-medium text-slate-200">Are private repositories supported?</h3><p className="mt-1 text-xs leading-6 text-slate-400">Not yet. Private repositories require a GitHub App installation flow and repository-scoped credentials, which are not configured.</p></article>
-            <article><h3 className="text-sm font-medium text-slate-200">Where should I report a security issue?</h3><p className="mt-1 text-xs leading-6 text-slate-400">Do not publish exploitable vulnerabilities in a public issue. Use GitHub's private vulnerability reporting for this repository if enabled.</p></article>
+            <article><h3 className="text-sm font-medium text-slate-200">Where should I report a security issue?</h3><p className="mt-1 text-xs leading-6 text-slate-400">Do not publish exploitable vulnerabilities in a public issue. Use GitHub&apos;s private vulnerability reporting for this repository if enabled.</p></article>
           </div>
         </section>
         <footer className="mt-12 border-t border-white/[0.08] pt-5 text-xs text-slate-600">Repo Preview · Open source · Apache-2.0</footer>
