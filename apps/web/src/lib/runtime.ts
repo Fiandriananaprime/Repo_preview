@@ -182,13 +182,14 @@ export function detectPythonRuntime(
 
   const canInstallProject = files.has("pyproject.toml")
     && (pyprojectText.includes("[project]") || files.has("setup.py"));
+  const projectDependenciesInstalled = hasRequirements || canInstallProject;
   const packages: string[] = [];
   if (hasFastApi) {
-    if (!hasRequirements && !canInstallProject) packages.push("fastapi");
+    if (!projectDependenciesInstalled) packages.push("fastapi");
     if (!deps.has("uvicorn")) packages.push("uvicorn");
-  } else if (hasFlask && !hasRequirements && !canInstallProject) {
-    packages.push("flask");
-  } else if ((hasDjango || files.has("manage.py")) && !hasRequirements && !canInstallProject) {
+  }
+  if (hasFlask && !projectDependenciesInstalled) packages.push("flask");
+  if ((hasDjango || files.has("manage.py")) && (!projectDependenciesInstalled || !deps.has("django"))) {
     packages.push("django");
   }
 
