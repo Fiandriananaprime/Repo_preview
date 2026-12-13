@@ -3,7 +3,8 @@ import {useState} from "react";
 import {ArrowUpRight,Box,Check,Clock3,Code2,Github,GitBranch,Plus,Search,Settings2,ShieldCheck,Sparkles,TerminalSquare,X,LogOut} from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 
-export function Workspace({userName}:{userName:string}) {\n const supabase = createClient();
+export function Workspace({userName}:{userName:string}) {
+ const supabase = createClient();
  const [repoUrl,setRepoUrl]=useState(""); const [showImport,setShowImport]=useState(false);
  return <main className="min-h-screen">
   <aside className="fixed inset-y-0 left-0 z-20 hidden w-[248px] border-r border-white/[0.07] bg-[#090d13]/90 px-5 py-6 backdrop-blur-xl lg:flex lg:flex-col">
