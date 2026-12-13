@@ -20,6 +20,28 @@ export async function getProjectSandbox(projectId: string) {
   return Sandbox.get({ name: sandboxName(projectId) });
 }
 
+export function maxActivePreviewsPerUser() {
+  const configured = Number(process.env.MAX_ACTIVE_PREVIEWS_PER_USER ?? 2);
+  return Number.isFinite(configured) ? Math.max(1, Math.min(3, Math.floor(configured))) : 2;
+}
+
+export async function waitForSandboxPort(sandbox: Sandbox, port: number, attempts = 12) {
+  if (!PREVIEW_PORTS.includes(port)) return false;
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    const probe = await sandbox.runCommand({
+      cmd: "node",
+      args: [
+        "-e",
+        `fetch("http://127.0.0.1:${port}", { signal: AbortSignal.timeout(1200) }).then(() => process.exit(0)).catch(() => process.exit(1))`,
+      ],
+      timeoutMs: 2_000,
+    });
+    if (probe.exitCode === 0) return true;
+    await new Promise((resolve) => setTimeout(resolve, 800));
+  }
+  return false;
+}
+
 export const repositoryNetworkPolicy = {
   allow: [
     "github.com",
