@@ -12,6 +12,7 @@ import {
   PREVIEW_IDLE_TIMEOUT_MS,
   PREVIEW_PORTS,
   maxActivePreviewsPerUser,
+  positiveSandboxLimit,
   repositoryNetworkPolicy,
   sandboxName,
   SANDBOX_CWD,
@@ -142,6 +143,8 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
       }
     }
 
+    const resumed = await sandbox.runCommand({ cmd: "true", args: [], timeoutMs: 5_000 });
+    if (resumed.exitCode !== 0) throw new PreviewStartupError("Could not resume this project Sandbox.", 502);
     await sandbox.extendTimeout(SANDBOX_TIMEOUT_MS);
     await sandbox.update({ networkPolicy: "deny-all" });
     const projectDirectory = `${SANDBOX_CWD}/${project.repository_name}`;
@@ -160,13 +163,13 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
     const fileNames = (await listing.stdout()).split("\n").map((name) => name.trim()).filter(Boolean);
     const sourceSize = await sandbox.runCommand({ cmd: "du", args: ["-sm", "--exclude=.git", "."], cwd: projectDirectory, timeoutMs: 10_000 });
     const sourceSizeMb = Number((await sourceSize.stdout()).trim().split(/\\s+/)[0]);
-    const sourceLimitMb = Number(process.env.MAX_PROJECT_SOURCE_MB ?? 250);
+    const sourceLimitMb = positiveSandboxLimit("MAX_PROJECT_SOURCE_MB", 250, 1000);
     if (sourceSize.exitCode !== 0 || !Number.isFinite(sourceSizeMb) || sourceSizeMb > sourceLimitMb) {
       throw new PreviewStartupError(`Repository exceeds the ${sourceLimitMb} MB source size limit.`, 413);
     }
     const runtimeConfig = detectNodeRuntime(await manifestResult.stdout(), fileNames);
     if (!runtimeConfig) {
-      return NextResponse.json({ error: "No supported dev, preview, or start script was found in package.json." }, { status: 422 });
+      throw new PreviewStartupError("No supported dev, preview, or start script was found in package.json.", 422);
     }
 
     let install;
@@ -187,7 +190,7 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
     }
     const diskUsage = await sandbox.runCommand({ cmd: "du", args: ["-sm", "--exclude=.git", "."], cwd: projectDirectory, timeoutMs: 10_000 });
     const diskUsageMb = Number((await diskUsage.stdout()).trim().split(/\\s+/)[0]);
-    const storageLimitMb = Number(process.env.MAX_SANDBOX_STORAGE_MB ?? 1024);
+    const storageLimitMb = positiveSandboxLimit("MAX_SANDBOX_STORAGE_MB", 1024, 4096);
     if (diskUsage.exitCode !== 0 || !Number.isFinite(diskUsageMb) || diskUsageMb > storageLimitMb) {
       throw new PreviewStartupError(`Installed project exceeds the ${storageLimitMb} MB sandbox storage limit.`, 413);
     }
