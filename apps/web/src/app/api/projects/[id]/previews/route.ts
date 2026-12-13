@@ -87,7 +87,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   let installationToken: string | null = null;
   try {
     if (access.project.is_private) {
-      const installation = await getGithubInstallationToken(access.supabase, access.userId);
+      const installation = await getGithubInstallationToken(access.userId);
       installationToken = installation?.token ?? null;
       if (!installationToken) return NextResponse.json({ error: "Reconnect the GitHub App to preview this private repository." }, { status: 403 });
     }
