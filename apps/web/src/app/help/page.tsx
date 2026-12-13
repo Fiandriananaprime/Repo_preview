@@ -69,7 +69,7 @@ const status = [
 const faq = [
   {
     q: "Can I preview any GitHub repository?",
-    a: "Repo Preview supports Node.js repositories with a package.json and a dev, preview or start script. It detects common frameworks, ports and npm, pnpm, Yarn or Bun lockfiles. Other language runtimes need adapters.",
+    a: "Repo Preview supports Node.js package.json projects with a dev, preview or start script, plus Python FastAPI, Flask, Django, standalone scripts and static HTML projects. It detects common ports and npm, pnpm, Yarn, Bun or pip dependencies.",
   },
   {
     q: "Are private repositories supported?",
@@ -89,7 +89,7 @@ const faq = [
   },
   {
     q: "What is not implemented yet?",
-    a: "Dedicated Python and other language runtime adapters, off-site backup for Sandbox snapshots, full browser/sandbox-backed CI, and automatic deployment of uncommitted Sandbox changes. Live service integrations still require their credentials and project configuration.",
+    a: "Dedicated Go, Rust, Java and PHP runtime adapters, off-site backup for Sandbox snapshots, full live-Sandbox CI, and automatic deployment of uncommitted Sandbox changes. GitHub App, encryption, Sandbox and Vercel deployment flows still need their account credentials and project configuration.",
   },
 ];
 
@@ -141,7 +141,7 @@ export default function HelpPage() {
             How can we help?
           </h1>
           <p className="mt-4 text-[13.5px] leading-7 text-slate-400">
-            Public GitHub import, isolated Node.js previews, preview stop/delete, safe fast-forward upstream
+            GitHub imports, isolated Node.js and Python previews, branch/PR previews, preview stop/delete, safe fast-forward upstream
             sync, sandbox commands, and text file editing are available. Check what is available today, report an
             issue, or read the source code.
           </p>
