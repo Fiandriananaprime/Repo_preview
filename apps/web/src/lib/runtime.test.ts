@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { detectNodeRuntime } from "./runtime";
+import { detectNodeRuntime, detectPythonRuntime, detectRuntime } from "./runtime";
 
 describe("detectNodeRuntime", () => {
   it("detects Next.js with npm ci and port 3000", () => {
@@ -58,5 +58,104 @@ describe("detectNodeRuntime", () => {
       ["package.json", "bun.lock"],
     );
     expect(result?.packageManager).toBe("bun");
+  });
+});
+
+
+describe("detectPythonRuntime", () => {
+  it("detects FastAPI and creates an isolated pip environment", () => {
+    const result = detectPythonRuntime(
+      "fastapi==0.115.0",
+      "",
+      ["requirements.txt", "app/main.py"],
+    );
+    expect(result).toMatchObject({
+      kind: "python",
+      framework: "fastapi",
+      packageManager: "pip",
+      port: 8000,
+      runCommand: "/tmp/repo-preview-venv/bin/python",
+      runArgs: ["-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"],
+    });
+    expect(result?.installCommand).toBe("bash");
+    expect(result?.installArgs.join(" ")).toContain("-m pip install");
+    expect(result?.installArgs.join(" ")).toContain("-r requirements.txt");
+    expect(result?.installArgs.join(" ")).toContain("uvicorn");
+  });
+
+  it("detects Flask dependencies in pyproject.toml", () => {
+    const result = detectPythonRuntime(
+      "",
+      '[project]\ndependencies = ["flask>=3.0"]',
+      ["pyproject.toml", "app.py"],
+    );
+    expect(result).toMatchObject({
+      kind: "python",
+      framework: "flask",
+      packageManager: "pip",
+      port: 8000,
+      runArgs: ["-m", "flask", "--app", "app", "run", "--host", "0.0.0.0", "--port", "8000"],
+    });
+    expect(result?.installArgs.join(" ")).toContain("pip install");
+    expect(result?.installArgs.join(" ")).toContain(".");
+  });
+
+  it("detects Django from manage.py and requirements.txt", () => {
+    const result = detectPythonRuntime(
+      "Django>=5.0",
+      "",
+      ["requirements.txt", "manage.py"],
+    );
+    expect(result).toMatchObject({
+      framework: "django",
+      runArgs: ["manage.py", "runserver", "0.0.0.0:8000"],
+    });
+  });
+
+  it("supports a generic Python entry script", () => {
+    const result = detectPythonRuntime("", "", ["main.py"]);
+    expect(result).toMatchObject({
+      framework: "python-script",
+      script: "main.py",
+      runArgs: ["main.py"],
+    });
+  });
+
+  it("supports a static HTML project through Python's HTTP server", () => {
+    const result = detectPythonRuntime("", "", ["index.html", "assets/site.css"]);
+    expect(result).toMatchObject({
+      framework: "python-static",
+      script: "index.html",
+      port: 8000,
+      runArgs: ["-m", "http.server", "8000", "--bind", "0.0.0.0"],
+    });
+  });
+
+  it("rejects incomplete FastAPI projects and unsupported Python layouts", () => {
+    expect(detectPythonRuntime("fastapi", "", ["requirements.txt"])).toBeNull();
+    expect(detectPythonRuntime("", "", ["README.md"])).toBeNull();
+  });
+});
+
+describe("detectRuntime", () => {
+  it("prefers Node.js when a package manifest has a supported script", () => {
+    const result = detectRuntime({
+      packageJson: JSON.stringify({ scripts: { dev: "next dev" }, dependencies: { next: "^16" } }),
+      requirementsText: "fastapi",
+      pyprojectText: "",
+      fileNames: ["package.json", "requirements.txt", "main.py"],
+    });
+    expect(result?.kind).toBe("node");
+    expect(result?.framework).toBe("next");
+  });
+
+  it("falls back to Python when package.json is absent", () => {
+    const result = detectRuntime({
+      packageJson: "",
+      requirementsText: "fastapi",
+      pyprojectText: "",
+      fileNames: ["requirements.txt", "main.py"],
+    });
+    expect(result?.kind).toBe("python");
   });
 });
