@@ -14,14 +14,14 @@ export async function getOwnedSandbox(projectId: string) {
 
   const { data: project, error } = await supabase
     .from("projects")
-    .select("id,repository_name")
+    .select("id,repository_name,repository_owner,owner_id,default_branch")
     .eq("id", projectId)
     .single();
   if (error || !project) return { error: "Project not found.", status: 404 } as const;
 
   const { data: session } = await supabase
     .from("sandbox_sessions")
-    .select("id,status")
+    .select("id,status,preview_url,preview_port,expires_at,sandbox_name")
     .eq("project_id", projectId)
     .single();
   if (!session) return { error: "Sandbox not found for this project.", status: 404 } as const;
@@ -33,9 +33,9 @@ export async function getOwnedSandbox(projectId: string) {
     if (rootResult.exitCode !== 0) return { error: "Project directory is unavailable.", status: 404 } as const;
     const projectRoot = (await rootResult.stdout()).trim();
 
-    return { supabase, project, session, sandbox, cwd: projectRoot } as const;
+    return { supabase, project, session, sandbox, cwd: projectRoot, userId } as const;
   } catch {
-    return { error: "Could not connect to the project sandbox.", status: 502 } as const;
+    return { error: "Could not connect to the project sandbox. It may have expired; start a new preview to recreate it.", status: 502 } as const;
   }
 }
 
