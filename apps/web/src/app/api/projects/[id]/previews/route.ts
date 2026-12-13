@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
+import { readBoundedJson } from "@/lib/read-bounded-json";
 import { Sandbox } from "@vercel/sandbox";
 import { getOwnedProject } from "@/lib/project-sandbox";
 import { getGithubInstallationToken } from "@/lib/github-app";
@@ -48,9 +49,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     return NextResponse.json({ error: "Too many branch preview requests. Wait a minute and try again." }, { status: 429 });
   }
 
-  let body: { ref?: unknown; type?: unknown };
-  try { body = await request.json(); }
-  catch { return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 }); }
+  const parsed = await readBoundedJson<{ ref?: unknown; type?: unknown }>(request, 8_192);
+  if (!parsed.ok) return NextResponse.json({ error: parsed.reason === "too_large" ? "Request body is too large." : "Invalid JSON body." }, { status: parsed.reason === "too_large" ? 413 : 400 });
+  const body = parsed.data;
   const type = body.type === "pull_request" ? "pull_request" : body.type === "branch" ? "branch" : null;
   const ref = typeof body.ref === "string" ? body.ref.trim() : "";
   if (!type || !ref || ref.length > 255) {
