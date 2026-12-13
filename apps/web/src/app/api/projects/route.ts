@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { Sandbox } from "@vercel/sandbox";
-import { repositoryNetworkPolicy, sandboxName, SANDBOX_TIMEOUT_MS } from "@/lib/sandbox";
+import { PREVIEW_PORTS, repositoryNetworkPolicy, sandboxName, SANDBOX_TIMEOUT_MS } from "@/lib/sandbox";
 import { parseGitHubRepositoryUrl } from "@/lib/validation";
 
 export const runtime = "nodejs";
@@ -103,7 +103,7 @@ export async function POST(request: Request) {
       name: sandboxName(project.id),
       image: "vercel/sandbox/node:22",
       source: { type: "git", url: repository.cloneUrl, revision: defaultBranch, depth: 1 },
-      ports: [3000, 4173, 4321, 5173, 8000, 8080],
+      ports: [...PREVIEW_PORTS],
       networkPolicy: repositoryNetworkPolicy,
       persistent: true,
       timeout: SANDBOX_TIMEOUT_MS,
