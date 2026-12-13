@@ -11,7 +11,7 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
   const { id } = await context.params;
   const access = await getOwnedSandbox(id);
   if ("error" in access) return NextResponse.json({ error: access.error }, { status: access.status });
-  if (!(await allowRequest(access.supabase, "terminal-session", 10, 60_000))) return NextResponse.json({ error: "Too many terminal sessions requested. Try again in a minute." }, { status: 429 });
+  if (!(await allowRequest(access.userId, "terminal-session", 10, 60_000))) return NextResponse.json({ error: "Too many terminal sessions requested. Try again in a minute." }, { status: 429 });
   if (access.session.status !== "running" || !access.session.terminal_token_encrypted) {
     return NextResponse.json({ error: "Start the preview before opening its terminal." }, { status: 409 });
   }
