@@ -40,7 +40,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
   }
 
-  if (!allowRequest(`import:${auth.userId}`, 5, 60_000)) return NextResponse.json({ error: "Too many import attempts. Wait a minute and try again." }, { status: 429 });
+  if (!(await allowRequest(auth.supabase, "import", 5, 60_000))) return NextResponse.json({ error: "Too many import attempts. Wait a minute and try again." }, { status: 429 });
 
   const repository = parseGitHubRepositoryUrl(body.repositoryUrl);
   if (!repository) {
