@@ -1,9 +1,11 @@
+import { randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
 import { Sandbox } from "@vercel/sandbox";
 import { createClient } from "@/lib/supabase/server";
-import { decryptEnvironmentRows } from "@/lib/env-secrets";
+import { decryptEnvironmentRows, encryptEnvironmentValue } from "@/lib/env-secrets";
 import { detectNodeRuntime } from "@/lib/runtime";
 import { allowRequest } from "@/lib/request-guard";
+import { TERMINAL_PORT, TERMINAL_SERVER_SOURCE } from "@/lib/terminal-server-source";
 import {
   getProjectSandbox,
   PREVIEW_IDLE_TIMEOUT_MS,
@@ -97,7 +99,7 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
       });
     }
 
-    await sandbox.update({ networkPolicy: repositoryNetworkPolicy, resources: { vcpus: 1 }, timeout: SANDBOX_TIMEOUT_MS });
+    await sandbox.update({ networkPolicy: repositoryNetworkPolicy, resources: { vcpus: 1 }, timeout: SANDBOX_TIMEOUT_MS, ports: PREVIEW_PORTS });
     const projectDirectory = `${SANDBOX_CWD}/${project.repository_name}`;
     const manifestResult = await sandbox.runCommand({
       cmd: "cat", args: ["package.json"], cwd: projectDirectory, timeoutMs: 5_000,
@@ -141,12 +143,25 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
       timeoutMs: 10_000,
     });
 
+    const terminalToken = randomBytes(32).toString("base64url");
+    let encryptedTerminalToken: string;
+    try { encryptedTerminalToken = encryptEnvironmentValue(terminalToken); }
+    catch { return NextResponse.json({ error: "Set ENV_ENCRYPTION_KEY before starting previews. Generate it with: openssl rand -base64 32" }, { status: 503 }); }
+    await sandbox.writeFiles([{ path: "/tmp/repo-preview-terminal-server.mjs", content: Buffer.from(TERMINAL_SERVER_SOURCE, "utf8") }]);
+    await sandbox.runCommand({
+      cmd: "node",
+      args: ["/tmp/repo-preview-terminal-server.mjs", terminalToken, String(TERMINAL_PORT), projectDirectory],
+      detached: true,
+      timeoutMs: 5_000,
+    });
+
     const previewUrl = sandbox.domain(runtimeConfig.port);
     const expiresAt = new Date(Date.now() + PREVIEW_IDLE_TIMEOUT_MS).toISOString();
     const { error: updateError } = await supabase.from("sandbox_sessions").update({
       status: "running",
       preview_url: previewUrl,
       preview_port: runtimeConfig.port,
+      terminal_token_encrypted: encryptedTerminalToken,
       started_at: new Date().toISOString(),
       stopped_at: null,
       expires_at: expiresAt,
