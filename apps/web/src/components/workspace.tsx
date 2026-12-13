@@ -496,7 +496,7 @@ export function Workspace({ userName }: { userName: string }) {
               Projects<span className="text-slate-600">.</span>
             </h1>
             <p className="mt-1.5 max-w-lg text-[12.5px] leading-relaxed text-slate-400">
-              Import public GitHub repositories, install dependencies in isolated microVMs, and open live previews.
+              Import public or authorized private GitHub repositories, then run them in isolated microVMs with live previews.
             </p>
           </div>
           <button
@@ -577,7 +577,7 @@ export function Workspace({ userName }: { userName: string }) {
                 <Plus size={14} /> Import your first project
               </button>
               <p className="mt-4 text-[10px] text-slate-600">
-                Public repositories first · Private access needs a GitHub App
+                Public repositories work immediately · Private repositories require the GitHub App connection.
               </p>
             </div>
           ) : visibleProjects.length === 0 ? (
@@ -875,7 +875,7 @@ export function Workspace({ userName }: { userName: string }) {
                   <h2 id="import-title" className="text-[15px] font-semibold text-white">
                     Import a repository
                   </h2>
-                  <p className="mt-0.5 text-[11.5px] text-slate-400">Paste the URL of a public GitHub repository.</p>
+                  <p className="mt-0.5 text-[11.5px] text-slate-400">Paste a public repository URL, or connect the GitHub App first for a private repository.</p>
                 </div>
               </div>
               <button
