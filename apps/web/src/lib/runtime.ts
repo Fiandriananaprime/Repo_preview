@@ -180,20 +180,22 @@ export function detectPythonRuntime(
     }
   }
 
+  const canInstallProject = files.has("pyproject.toml")
+    && (pyprojectText.includes("[project]") || files.has("setup.py"));
   const packages: string[] = [];
   if (hasFastApi) {
-    if (!deps.has("fastapi")) packages.push("fastapi");
+    if (!hasRequirements && !canInstallProject) packages.push("fastapi");
     if (!deps.has("uvicorn")) packages.push("uvicorn");
-  } else if (hasFlask && !deps.has("flask")) {
+  } else if (hasFlask && !hasRequirements && !canInstallProject) {
     packages.push("flask");
-  } else if (hasDjango && !deps.has("django")) {
+  } else if ((hasDjango || files.has("manage.py")) && !hasRequirements && !canInstallProject) {
     packages.push("django");
   }
 
   const installSteps = ["python3 -m venv /tmp/repo-preview-venv"];
   if (hasRequirements) {
     installSteps.push(`${python} -m pip install --disable-pip-version-check --no-input -r requirements.txt`);
-  } else if (files.has("pyproject.toml") && (pyprojectText.includes("[project]") || files.has("setup.py"))) {
+  } else if (canInstallProject) {
     installSteps.push(`${python} -m pip install --disable-pip-version-check --no-input .`);
   }
   if (packages.length) {
