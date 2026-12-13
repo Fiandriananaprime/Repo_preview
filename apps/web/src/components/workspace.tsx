@@ -627,7 +627,8 @@ export function Workspace({ userName }: { userName: string }) {
                       Imported {new Date(project.created_at).toLocaleDateString()}
                     </div>
 
-                    <div className="mt-4 flex flex-wrap gap-2">\n                      <Link href={`/dashboard/projects/${project.id}`} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#72f5d1]/25 bg-[#72f5d1]/[0.06] px-2.5 text-[11px] text-[#72f5d1] transition hover:bg-[#72f5d1]/[0.12]">Manage <ChevronRight size={11} /></Link>
+                    <div className="mt-4 flex flex-wrap gap-2">
+                      <Link href={`/dashboard/projects/${project.id}`} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#72f5d1]/25 bg-[#72f5d1]/[0.06] px-2.5 text-[11px] text-[#72f5d1] transition hover:bg-[#72f5d1]/[0.12]">Manage <ChevronRight size={11} /></Link>
                       {running && session?.preview_url ? (
                         <a
                           href={session.preview_url}
