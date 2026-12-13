@@ -4,35 +4,36 @@ A cloud workspace for importing public GitHub repositories and running their dev
 
 ## Monorepo
 
-- `apps/web`: Next.js App Router + Tailwind CSS dashboard and authenticated project APIs.
+- `apps/web`: Next.js App Router dashboard and authenticated project APIs.
 - `apps/api`: Fastify API scaffold.
 - `packages/database`: Prisma schema and PostgreSQL models.
 - `docs`: architecture and security requirements.
 
-## Available
+## Implemented
 
 - Supabase authentication and per-user project ownership protected by RLS.
-- Import public GitHub repositories by URL.
-- Clone each repository into a dedicated persistent Vercel Sandbox.
+- Import public GitHub repositories by URL and clone each into a dedicated persistent Vercel Sandbox.
+- Limit early-access accounts to three imported projects.
 - Install Node.js dependencies with lifecycle scripts disabled.
-- Start a detected `dev` or `start` script in the sandbox and expose a preview URL.
-- Stop a running sandbox and list the signed-in user's projects.
+- Start a detected `dev` or `start` script and expose a live preview URL.
+- Stop previews, delete projects and their sandboxes, and list saved projects.
+- Safely fast-forward from upstream only when the local working tree is clean.
 
 ## Current limitations
 
 - Private repositories need a GitHub App installation flow and are not supported yet.
-- The first runtime supports Node.js projects with a `package.json` and a `dev` or `start` script. It uses npm for dependency installation.
-- The preview port is currently 3000; projects requiring a different port need an adapter.
-- Upstream synchronization, editable file browser, terminal streaming, screenshot capture, and one-click production deployment are not implemented yet.
+- Runtime supports Node.js projects with a `package.json` and a `dev` or `start` script. Dependency installation currently uses npm.
+- The preview port is currently 3000.
+- Terminal streaming, editable file browser, screenshot capture, and one-click production deployment are not implemented yet.
 - A preview is a development server inside a sandbox, not a production deployment.
 
 ## Security
 
-Repository source and scripts are untrusted. Import and execution happen in Vercel Sandbox microVMs, never in the Next.js or Fastify process. Dependency installation disables lifecycle scripts. After installation, sandbox network egress is switched to deny-all before the repository's development script is started. Supabase RLS scopes project and session records to their owner.
+Repository source and scripts are untrusted. Import and execution happen in Vercel Sandbox microVMs, never in the Next.js or Fastify process. Dependency installation disables lifecycle scripts. After installation, sandbox network egress is switched to deny-all before the repository's development script is started. Upstream sync refuses to overwrite a dirty working tree. Supabase RLS scopes project and session records to their owner.
 
 ## Environment
 
-The web app uses the existing Supabase URL and publishable key. Sandbox API access uses Vercel Sandbox runtime credentials in the deployed Vercel environment. Ensure Sandbox is enabled for the Vercel team/project.
+The web app uses the existing Supabase URL and publishable key. Sandbox API access uses Vercel's managed OIDC credentials in the deployed Vercel environment. Ensure Sandbox is enabled for the Vercel team/project.
 
 ## Local development
 
