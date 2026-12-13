@@ -1,70 +1,167 @@
 import { NextResponse } from "next/server";
+import { Sandbox } from "@vercel/sandbox";
 import { createClient } from "@/lib/supabase/server";
-import { getProjectSandbox, PREVIEW_PORT, SANDBOX_CWD } from "@/lib/sandbox";
+import { decryptEnvironmentRows } from "@/lib/env-secrets";
+import { detectNodeRuntime } from "@/lib/runtime";
+import { allowRequest } from "@/lib/request-guard";
+import {
+  getProjectSandbox,
+  PREVIEW_IDLE_TIMEOUT_MS,
+  PREVIEW_PORTS,
+  repositoryNetworkPolicy,
+  sandboxName,
+  SANDBOX_CWD,
+  SANDBOX_TIMEOUT_MS,
+} from "@/lib/sandbox";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
+function shellQuote(value: string) {
+  return `'${value.replaceAll("'", "'\\''")}'`;
+}
+
 export async function POST(_request: Request, context: { params: Promise<{ id: string }> }) {
   const { id } = await context.params;
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return NextResponse.json({ error: "Invalid project id." }, { status: 400 });
+
   const supabase = await createClient();
   const { data: auth, error: authError } = await supabase.auth.getClaims();
   const userId = auth?.claims?.sub;
   if (authError || typeof userId !== "string") return NextResponse.json({ error: "Authentication required." }, { status: 401 });
+  if (!allowRequest(`preview:${userId}`, 5, 60_000)) {
+    return NextResponse.json({ error: "Too many preview start attempts. Wait a minute and try again." }, { status: 429 });
+  }
 
-  const { data: project, error: projectError } = await supabase.from("projects").select("id,repository_name").eq("id", id).single();
+  const { data: project, error: projectError } = await supabase
+    .from("projects")
+    .select("id,repository_name,repository_owner,default_branch,owner_id")
+    .eq("id", id)
+    .single();
   if (projectError || !project) return NextResponse.json({ error: "Project not found." }, { status: 404 });
-  const { data: session, error: sessionError } = await supabase.from("sandbox_sessions").select("id,sandbox_name,status").eq("project_id", id).single();
-  if (sessionError || !session) return NextResponse.json({ error: "Sandbox not found for this project." }, { status: 404 });
 
+  const { data: session, error: sessionError } = await supabase
+    .from("sandbox_sessions")
+    .select("id,sandbox_name,status,preview_url,preview_port,expires_at")
+    .eq("project_id", id)
+    .single();
+  if (sessionError || !session) return NextResponse.json({ error: "Sandbox not found for this project. Re-import the repository." }, { status: 404 });
+
+  if (session.status === "running" && session.preview_url && session.expires_at && new Date(session.expires_at).getTime() > Date.now()) {
+    return NextResponse.json({ previewUrl: session.preview_url, status: "running", port: session.preview_port });
+  }
+
+  const { data: activeSessions, error: activeError } = await supabase
+    .from("sandbox_sessions")
+    .select("id")
+    .eq("status", "running")
+    .neq("project_id", id);
+  if (activeError) return NextResponse.json({ error: "Could not verify your active preview quota." }, { status: 500 });
+  const activeLimit = Math.max(1, Math.min(3, Number(process.env.MAX_ACTIVE_PREVIEWS_PER_USER || 2)));
+  if ((activeSessions?.length ?? 0) >= activeLimit) {
+    return NextResponse.json({ error: `You can run at most ${activeLimit} previews at once. Stop another preview first.` }, { status: 429 });
+  }
+
+  const { data: environmentRows, error: envError } = await supabase
+    .from("project_environment_variables")
+    .select("name,encrypted_value")
+    .eq("project_id", id);
+  if (envError) return NextResponse.json({ error: "Could not load project environment variables. Apply the project console migration first." }, { status: 500 });
+
+  let projectEnv: Record<string, string>;
+  try { projectEnv = decryptEnvironmentRows(environmentRows ?? []); }
+  catch {
+    return NextResponse.json({ error: "Could not decrypt project environment variables. Verify ENV_ENCRYPTION_KEY." }, { status: 503 });
+  }
+
+  let sandbox: Sandbox;
   try {
-    const sandbox = await getProjectSandbox(id);
+    try {
+      sandbox = await getProjectSandbox(id);
+    } catch {
+      sandbox = await Sandbox.create({
+        name: sandboxName(id),
+        image: "vercel/sandbox/node:22",
+        source: {
+          type: "git",
+          url: `https://github.com/${project.repository_owner}/${project.repository_name}.git`,
+          revision: project.default_branch,
+          depth: 1,
+        },
+        ports: PREVIEW_PORTS,
+        networkPolicy: repositoryNetworkPolicy,
+        persistent: true,
+        timeout: SANDBOX_TIMEOUT_MS,
+        resources: { vcpus: 1 },
+        tags: { app: "repo-preview", projectId: id, ownerId: userId },
+      });
+    }
+
+    await sandbox.update({ networkPolicy: repositoryNetworkPolicy, resources: { vcpus: 1 }, timeout: SANDBOX_TIMEOUT_MS });
     const projectDirectory = `${SANDBOX_CWD}/${project.repository_name}`;
-    const manifest = await sandbox.runCommand({ cmd: "cat", args: ["package.json"], cwd: projectDirectory, timeoutMs: 10_000 });
-    if (manifest.exitCode !== 0) return NextResponse.json({ error: "This repository does not contain a readable package.json. Only Node.js projects are supported currently." }, { status: 422 });
-    let packageJson: { scripts?: Record<string, string>; dependencies?: Record<string, string>; devDependencies?: Record<string, string> };
-    try { packageJson = JSON.parse(await manifest.stdout()); } catch { return NextResponse.json({ error: "The repository package.json is invalid." }, { status: 422 }); }
+    const manifestResult = await sandbox.runCommand({
+      cmd: "cat", args: ["package.json"], cwd: projectDirectory, timeoutMs: 5_000,
+    });
+    if (manifestResult.exitCode !== 0) {
+      return NextResponse.json({ error: "No package.json was found. This preview currently supports Node.js repositories." }, { status: 422 });
+    }
 
-    const scripts = packageJson.scripts || {};
-    const scriptName = typeof scripts.dev === "string" ? "dev" : typeof scripts.start === "string" ? "start" : null;
-    if (!scriptName) return NextResponse.json({ error: "No dev or start script was found in package.json." }, { status: 422 });
+    const listing = await sandbox.runCommand({
+      cmd: "find", args: [".", "-maxdepth", "1", "-type", "f", "-printf", "%f\\n"],
+      cwd: projectDirectory, timeoutMs: 5_000,
+    });
+    if (listing.exitCode !== 0) return NextResponse.json({ error: "Could not inspect the repository root." }, { status: 502 });
+    const fileNames = (await listing.stdout()).split("\n").map((name) => name.trim()).filter(Boolean);
+    const runtimeConfig = detectNodeRuntime(await manifestResult.stdout(), fileNames);
+    if (!runtimeConfig) {
+      return NextResponse.json({ error: "No supported dev, preview, or start script was found in package.json." }, { status: 422 });
+    }
 
+    await sandbox.update({ networkPolicy: repositoryNetworkPolicy });
     const install = await sandbox.runCommand({
-      cmd: "npm",
-      args: ["install", "--ignore-scripts", "--no-audit", "--no-fund"],
+      cmd: runtimeConfig.installCommand,
+      args: runtimeConfig.installArgs,
       cwd: projectDirectory,
       timeoutMs: 45_000,
     });
     if (install.exitCode !== 0) {
-      const output = (await install.stderr()).slice(-2500);
-      return NextResponse.json({ error: `Dependency installation failed: ${output || "npm returned a non-zero exit code."}` }, { status: 422 });
+      const output = (await install.stderr()).slice(-2_000);
+      return NextResponse.json({ error: `Dependency installation failed with ${runtimeConfig.packageManager}: ${output || "non-zero exit code"}` }, { status: 422 });
     }
 
     await sandbox.update({ networkPolicy: "deny-all" });
-    const isNext = Boolean(packageJson.dependencies?.next || packageJson.devDependencies?.next);
-    const isVite = Boolean(packageJson.dependencies?.vite || packageJson.devDependencies?.vite);
-    const isAstro = Boolean(packageJson.dependencies?.astro || packageJson.devDependencies?.astro);
-    const args = ["run", scriptName];
-    if (isNext) args.push("--", "--hostname", "0.0.0.0", "--port", String(PREVIEW_PORT));
-    else if (isVite || isAstro) args.push("--", "--host", "0.0.0.0", "--port", String(PREVIEW_PORT));
+    const launchCommand = [runtimeConfig.runCommand, ...runtimeConfig.runArgs].map(shellQuote).join(" ");
+    const launchScript = `mkdir -p /tmp && nohup ${launchCommand} > /tmp/repo-preview-preview.log 2>&1 < /dev/null &`;
     await sandbox.runCommand({
-      cmd: "npm",
-      args,
-      cwd: SANDBOX_CWD,
-      env: { HOST: "0.0.0.0", HOSTNAME: "0.0.0.0", PORT: String(PREVIEW_PORT) },
+      cmd: "bash",
+      args: ["-lc", launchScript],
+      cwd: projectDirectory,
+      env: { ...projectEnv, HOST: "0.0.0.0", HOSTNAME: "0.0.0.0", PORT: String(runtimeConfig.port) },
       detached: true,
-      timeoutMs: 20 * 60 * 1000,
+      timeoutMs: 10_000,
     });
-    const previewUrl = sandbox.domain(PREVIEW_PORT);
+
+    const previewUrl = sandbox.domain(runtimeConfig.port);
+    const expiresAt = new Date(Date.now() + PREVIEW_IDLE_TIMEOUT_MS).toISOString();
     const { error: updateError } = await supabase.from("sandbox_sessions").update({
       status: "running",
       preview_url: previewUrl,
+      preview_port: runtimeConfig.port,
       started_at: new Date().toISOString(),
       stopped_at: null,
-      expires_at: new Date(Date.now() + 20 * 60 * 1000).toISOString(),
+      expires_at: expiresAt,
     }).eq("id", session.id);
     if (updateError) return NextResponse.json({ error: "Preview started but its status could not be saved. Refresh the workspace." }, { status: 500 });
-    return NextResponse.json({ previewUrl, status: "running" });
+
+    return NextResponse.json({
+      previewUrl,
+      status: "running",
+      port: runtimeConfig.port,
+      framework: runtimeConfig.framework,
+      packageManager: runtimeConfig.packageManager,
+      script: runtimeConfig.script,
+      expiresAt,
+    });
   } catch (error) {
     console.error("Preview startup failed", error);
     return NextResponse.json({ error: "Could not start this preview. Verify the Vercel Sandbox configuration and repository scripts." }, { status: 502 });
