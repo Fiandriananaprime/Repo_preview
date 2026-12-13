@@ -22,7 +22,13 @@ import {
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
-class PreviewStartupError extends Error {\n  constructor(message: string, readonly status: number) {\n    super(message);\n  }\n}\n\nfunction shellQuote(value: string) {
+class PreviewStartupError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+  }
+}
+
+function shellQuote(value: string) {
   return `'${value.replaceAll("'", "'\\''")}'`;
 }
 
