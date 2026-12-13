@@ -25,6 +25,13 @@ export function maxActivePreviewsPerUser() {
   return Number.isFinite(configured) ? Math.max(1, Math.min(3, Math.floor(configured))) : 2;
 }
 
+export function positiveSandboxLimit(name: string, fallback: number, maximum: number) {
+  const configured = Number(process.env[name] ?? fallback);
+  return Number.isFinite(configured) && configured >= 1
+    ? Math.min(maximum, Math.floor(configured))
+    : fallback;
+}
+
 export async function waitForSandboxPort(sandbox: Sandbox, port: number, attempts = 12) {
   if (!PREVIEW_PORTS.includes(port)) return false;
   for (let attempt = 0; attempt < attempts; attempt += 1) {
