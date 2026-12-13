@@ -110,7 +110,7 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
         tags: { app: "repo-preview", projectId: id, ownerId: userId },
       };
       if (project.is_private) {
-        const installation = await getGithubInstallationToken(supabase, userId);
+        const installation = await getGithubInstallationToken(userId);
         if (!installation?.token) return NextResponse.json({ error: "Reconnect the GitHub App to recreate this private repository Sandbox." }, { status: 403 });
         sandbox = await Sandbox.create(config);
         const basic = Buffer.from(`x-access-token:${installation.token}`).toString("base64");
