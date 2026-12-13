@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { Sandbox } from "@vercel/sandbox";
 import { getOwnedProject } from "@/lib/project-sandbox";
-import { PREVIEW_IDLE_TIMEOUT_MS, screenshotNetworkPolicy } from "@/lib/sandbox";
+import { PREVIEW_IDLE_TIMEOUT_MS, SANDBOX_TIMEOUT_MS, screenshotNetworkPolicy } from "@/lib/sandbox";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -16,6 +16,7 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
   if (!preview) return NextResponse.json({ error: "Branch preview not found." }, { status: 404 });
   try {
     const sandbox = await Sandbox.get({ name: preview.sandbox_name });
+    await sandbox.extendTimeout(SANDBOX_TIMEOUT_MS);
     const image = await sandbox.readFileToBuffer({ path: SCREENSHOT_PATH });
     if (!image) return NextResponse.json({ error: "No screenshot has been captured yet." }, { status: 404 });
     return new Response(new Uint8Array(image), {
@@ -36,6 +37,7 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
   if (preview.status !== "running" || !preview.preview_port) return NextResponse.json({ error: "Start this branch preview before capturing it." }, { status: 409 });
   try {
     const sandbox = await Sandbox.get({ name: preview.sandbox_name });
+    await sandbox.extendTimeout(SANDBOX_TIMEOUT_MS);
     await sandbox.update({ networkPolicy: screenshotNetworkPolicy });
     const install = await sandbox.runCommand({ cmd: "npx", args: ["--yes", "playwright", "install", "chromium"], timeoutMs: 28_000 });
     if (install.exitCode !== 0) return NextResponse.json({ error: "Could not prepare Chromium in the Sandbox." }, { status: 502 });
