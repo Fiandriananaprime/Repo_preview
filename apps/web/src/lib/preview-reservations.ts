@@ -26,9 +26,10 @@ export async function releasePreviewSlot(
 
 export async function reserveProjectImportSlot(
   supabase: ServerSupabaseClient,
+  projectId: string,
   limit: number,
 ): Promise<ReservationResult> {
-  const { data, error } = await supabase.rpc("reserve_project_import_slot", { p_limit: limit });
+  const { data, error } = await supabase.rpc("reserve_project_import_slot", { p_project_id: projectId, p_limit: limit });
   if (error) return { reservationId: null, error: "database" };
   if (typeof data !== "string") return { reservationId: null, error: "limit" };
   return { reservationId: data };
