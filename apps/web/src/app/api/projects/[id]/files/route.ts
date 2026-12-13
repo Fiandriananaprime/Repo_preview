@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { readBoundedJson } from "@/lib/read-bounded-json";
-import { deleteProjectFile, getOwnedSandbox, readProjectFile, resolveProjectDirectory, safeProjectPath, writeProjectFile } from "@/lib/project-sandbox";
+import { deleteProjectFile, getOwnedSandbox, listProjectDirectory, listProjectFiles, readProjectFile, safeProjectPath, writeProjectFile } from "@/lib/project-sandbox";
 
 export const runtime = "nodejs";
 export const maxDuration = 30;
@@ -18,19 +18,13 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
     const directory = requestedDirectory === "." ? "." : safeProjectPath(requestedDirectory);
     if (directory === null) return NextResponse.json({ error: "Invalid directory path." }, { status: 400 });
     try {
-      const resolvedDirectory = await resolveProjectDirectory(access.sandbox, access.cwd, directory);
-      if (!resolvedDirectory) return NextResponse.json({ error: "Directory not found or outside the project." }, { status: 404 });
-      const result = await access.sandbox.runCommand({
-        cmd: "find",
-        args: [".", "-mindepth", "1", "-maxdepth", "1", "!", "-name", ".git", "!", "-name", "node_modules", "-printf", "%f\\t%y\\n"],
-        cwd: resolvedDirectory,
-        timeoutMs: 5_000,
-      });
-      if (result.exitCode !== 0) return NextResponse.json({ error: "Could not list this directory." }, { status: 502 });
-      const entries = (await result.stdout()).split("\n").filter(Boolean).map((line) => {
-        const [name, kind] = line.split("\t");
-        return { name, path: directory === "." ? name : `${directory}/${name}`, type: kind === "d" ? "directory" : "file" };
-      }).sort((a, b) => Number(b.type === "directory") - Number(a.type === "directory") || a.name.localeCompare(b.name));
+      const directoryEntries = await listProjectDirectory(access.sandbox, access.cwd, directory);
+      if (!directoryEntries) return NextResponse.json({ error: "Directory not found or contains an unsafe path." }, { status: 404 });
+      const entries = directoryEntries.filter((entry) => entry.type !== "other").map(({ name, type }) => ({
+        name,
+        path: directory === "." ? name : `${directory}/${name}`,
+        type,
+      })).sort((a, b) => Number(b.type === "directory") - Number(a.type === "directory") || a.name.localeCompare(b.name));
       return NextResponse.json({ directory, entries });
     } catch {
       return NextResponse.json({ error: "Could not list this directory." }, { status: 502 });
@@ -68,23 +62,8 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   }
 
   try {
-    const result = await access.sandbox.runCommand({
-      cmd: "find",
-      args: [
-        ".", "-maxdepth", "6", "-type", "f",
-        "-not", "-path", "./node_modules/*",
-        "-not", "-path", "./.git/*",
-        "-not", "-name", "*.lock",
-      ],
-      cwd: access.cwd,
-      timeoutMs: 10_000,
-    });
-    if (result.exitCode !== 0) return NextResponse.json({ error: "Could not list project files." }, { status: 502 });
-    const files = (await result.stdout())
-      .split("\n")
-      .filter(Boolean)
-      .slice(0, 1_000)
-      .map((filePath) => filePath.replace(/^\.\//, ""));
+    const files = await listProjectFiles(access.sandbox, access.cwd);
+    if (!files) return NextResponse.json({ error: "Could not safely list project files." }, { status: 502 });
     return NextResponse.json({ files });
   } catch {
     return NextResponse.json({ error: "Could not list project files." }, { status: 502 });
