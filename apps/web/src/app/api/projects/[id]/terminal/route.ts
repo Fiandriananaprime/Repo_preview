@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getOwnedSandbox, resolveProjectDirectory } from "@/lib/project-sandbox";
+import { allowRequest } from "@/lib/request-guard";
 
 export const runtime = "nodejs";
 export const maxDuration = 45;
@@ -8,6 +9,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const { id } = await context.params;
   const access = await getOwnedSandbox(id);
   if ("error" in access) return NextResponse.json({ error: access.error }, { status: access.status });
+
+  if (!allowRequest(`terminal:${access.userId}:${id}`, 30, 60_000)) return NextResponse.json({ error: "Terminal command rate limit reached. Wait a minute and try again." }, { status: 429 });
 
   let body: { command?: unknown; cwd?: unknown };
   try {
@@ -33,6 +36,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     });
     const [stdout, stderr] = await Promise.all([result.stdout(), result.stderr()]);
 
+    await access.supabase.from("sandbox_sessions").update({ expires_at: new Date(Date.now() + 20 * 60 * 1000).toISOString() }).eq("id", access.session.id);
     return NextResponse.json({
       exitCode: result.exitCode,
       stdout: stdout.slice(-20_000),
