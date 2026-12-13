@@ -47,6 +47,10 @@ export async function POST(request: Request) {
 
   let body: { repositoryUrl?: unknown };
   try { body = await request.json(); } catch { return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 }); }
+  const { count: projectCount, error: countError } = await auth.supabase.from("projects").select("id", { count: "exact", head: true });
+  if (countError) return NextResponse.json({ error: "Could not verify your project quota." }, { status: 500 });
+  if ((projectCount ?? 0) >= 3) return NextResponse.json({ error: "The current early-access limit is 3 projects per account. Delete an existing project to import another." }, { status: 429 });
+
   const repository = parseGitHubUrl(body.repositoryUrl);
   if (!repository) return NextResponse.json({ error: "Enter a valid https://github.com/owner/repository URL." }, { status: 400 });
 
