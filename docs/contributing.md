@@ -24,7 +24,7 @@
 Run:
 
     pnpm install
-    pnpm format:check
+    pnpm format
     pnpm lint
     pnpm typecheck
     pnpm test
