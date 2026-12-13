@@ -72,9 +72,17 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   if (existing) return NextResponse.json({ error: "A preview for this branch or pull request already exists. Delete it before recreating it." }, { status: 409 });
 
   const activeSince = new Date().toISOString();
+  await access.supabase.from("project_previews").update({
+    status: "expired",
+    preview_url: null,
+    preview_port: null,
+    terminal_token_encrypted: null,
+    expires_at: null,
+  }).eq("status", "running").lt("expires_at", activeSince);
+
   const [activeMain, activeBranches] = await Promise.all([
-    access.supabase.from("sandbox_sessions").select("id").eq("status", "running").gt("expires_at", activeSince),
-    access.supabase.from("project_previews").select("id").eq("status", "running").gt("expires_at", activeSince),
+    access.supabase.from("sandbox_sessions").select("id").eq("status", "running"),
+    access.supabase.from("project_previews").select("id").eq("status", "running"),
   ]);
   if (activeMain.error || activeBranches.error) {
     return NextResponse.json({ error: "Could not verify your active preview quota." }, { status: 500 });
