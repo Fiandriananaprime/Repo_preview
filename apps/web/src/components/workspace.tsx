@@ -5,6 +5,7 @@ import {
   AlertCircle,
   ArrowUpRight,
   Box,
+  Bell,
   Check,
   ChevronRight,
   Clock3,
@@ -29,6 +30,8 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
+
+type ProjectNotification = { id: string; project_id: string | null; notification_type: string; title: string; message: string; read_at: string | null; created_at: string };
 
 type Project = {
   id: string;
@@ -61,6 +64,8 @@ export function Workspace({ userName }: { userName: string }) {
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | "running" | "stopped">("all");
   const [sortBy, setSortBy] = useState<"recent" | "name-asc" | "name-desc">("recent");
+  const [notifications, setNotifications] = useState<ProjectNotification[]>([]);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
   const [toolProject, setToolProject] = useState<Project | null>(null);
   const [toolMode, setToolMode] = useState<"terminal" | "files">("terminal");
@@ -86,11 +91,37 @@ export function Workspace({ userName }: { userName: string }) {
     const matchesStatus = statusFilter === "all" || (statusFilter === "running" ? isRunning : !isRunning);
     return matchesSearch && matchesStatus;
   });
+  const unreadNotifications = notifications.filter((item) => !item.read_at).length;
   const visibleProjects = [...filteredProjects].sort((a, b) => {
     if (sortBy === "name-asc") return a.name.localeCompare(b.name);
     if (sortBy === "name-desc") return b.name.localeCompare(a.name);
     return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
   });
+
+  const loadNotifications = useCallback(async () => {
+    try {
+      const response = await fetch("/api/notifications", { cache: "no-store" });
+      const data = await response.json();
+      if (response.ok) setNotifications(data.notifications || []);
+    } catch {
+      // The project workspace remains usable if the inbox is unavailable.
+    }
+  }, []);
+
+  const markNotificationsRead = useCallback(async (id?: string) => {
+    try {
+      const response = await fetch("/api/notifications", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(id ? { id } : { all: true }),
+      });
+      if (!response.ok) return;
+      const readAt = new Date().toISOString();
+      setNotifications((current) => current.map((item) => !id || item.id === id ? { ...item, read_at: readAt } : item));
+    } catch {
+      // Keep the current inbox state; the next refresh can retry.
+    }
+  }, []);
 
   const loadProjects = useCallback(async () => {
     setLoading(true);
@@ -109,7 +140,10 @@ export function Workspace({ userName }: { userName: string }) {
 
   useEffect(() => {
     void loadProjects();
-  }, [loadProjects]);
+    void loadNotifications();
+    const timer = window.setInterval(() => void loadNotifications(), 15_000);
+    return () => window.clearInterval(timer);
+  }, [loadNotifications, loadProjects]);
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
@@ -117,6 +151,7 @@ export function Workspace({ userName }: { userName: string }) {
         setShowImport(false);
         setSidebarOpen(false);
         setToolProject(null);
+        setNotificationsOpen(false);
       }
       const target = event.target as HTMLElement | null;
       const typing = target && ["INPUT", "TEXTAREA"].includes(target.tagName);
@@ -164,6 +199,11 @@ export function Workspace({ userName }: { userName: string }) {
       setNotice("Preview started.");
       await loadProjects();
       if (data.previewUrl) window.open(data.previewUrl, "_blank", "noopener,noreferrer");
+      window.setTimeout(() => {
+        void fetch(`/api/projects/${id}/screenshot`, { method: "POST" })
+          .then(() => loadProjects())
+          .catch(() => undefined);
+      }, 5_000);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not start preview.");
     } finally {
@@ -462,6 +502,23 @@ export function Workspace({ userName }: { userName: string }) {
         />
       )}
 
+      {notificationsOpen && (
+        <aside aria-label="Notifications" className="fixed right-4 top-16 z-50 w-[min(92vw,380px)] overflow-hidden rounded-xl border border-white/10 bg-[#0a1017] shadow-2xl lg:right-8 lg:top-16">
+          <div className="flex items-center justify-between border-b border-white/[0.08] px-4 py-3">
+            <div><p className="text-xs font-semibold text-white">Notifications</p><p className="text-[10px] text-slate-500">{unreadNotifications} unread</p></div>
+            <div className="flex items-center gap-3"><button onClick={() => void markNotificationsRead()} disabled={!unreadNotifications} className="text-[10px] text-[#72f5d1] disabled:opacity-40">Mark all read</button><button onClick={() => setNotificationsOpen(false)} aria-label="Close notifications" className="text-slate-500 hover:text-white"><X size={14}/></button></div>
+          </div>
+          <div className="max-h-[min(65vh,520px)] overflow-y-auto">
+            {notifications.length === 0 ? <p className="px-4 py-8 text-center text-xs text-slate-500">No notifications yet.</p> : notifications.map((item) => (
+              <button key={item.id} onClick={() => { if (!item.read_at) void markNotificationsRead(item.id); if (item.project_id) window.location.assign(`/dashboard/projects/${item.project_id}`); }} className={`block w-full border-b border-white/[0.06] px-4 py-3 text-left hover:bg-white/[0.04] ${item.read_at ? "opacity-70" : "bg-[#72f5d1]/[0.035]"}`}>
+                <div className="flex items-start justify-between gap-3"><p className="text-xs font-medium text-slate-200">{item.title}</p>{!item.read_at && <span className="mt-1 size-1.5 shrink-0 rounded-full bg-[#72f5d1]"/>}</div>
+                <p className="mt-1 text-[11px] leading-relaxed text-slate-400">{item.message}</p>
+                <p className="mt-1.5 text-[9px] text-slate-600">{new Date(item.created_at).toLocaleString()}</p>
+              </button>
+            ))}
+          </div>
+        </aside>
+      )}
       <section className="mx-auto max-w-[1440px] px-5 pb-16 pt-6 sm:px-8 lg:ml-[256px] lg:px-10 lg:pt-9">
         <header className="hidden items-center justify-between lg:flex">
           <div className="flex items-center gap-2 text-[11.5px] text-slate-500">
@@ -481,6 +538,14 @@ export function Workspace({ userName }: { userName: string }) {
                 /
               </kbd>
             </div>
+            <button
+              aria-label={`Notifications${unreadNotifications ? `, ${unreadNotifications} unread` : ""}`}
+              onClick={() => setNotificationsOpen((open) => !open)}
+              className="relative flex h-8 items-center gap-1.5 rounded-lg border border-white/[0.09] px-2.5 text-[11.5px] text-slate-300 transition hover:bg-white/[0.04]"
+            >
+              <Bell size={13} />
+              {unreadNotifications > 0 && <span className="rounded-full bg-[#72f5d1] px-1.5 py-0.5 text-[9px] font-bold text-[#04100d]">{unreadNotifications}</span>}
+            </button>
             <button
               onClick={() => void loadProjects()}
               className="flex h-8 items-center gap-1.5 rounded-lg border border-white/[0.09] px-2.5 text-[11.5px] text-slate-300 transition hover:bg-white/[0.04]"
