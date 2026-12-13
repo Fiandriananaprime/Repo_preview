@@ -4,7 +4,7 @@ import { isPathInsideProject, safeProjectPath } from "@/lib/validation";
 
 export { safeProjectPath };
 
-export async function getOwnedSandbox(projectId: string) {
+export async function getOwnedProject(projectId: string) {
   if (!/^[0-9a-f-]{36}$/i.test(projectId)) return { error: "Invalid project id.", status: 400 } as const;
 
   const supabase = await createClient();
@@ -18,8 +18,14 @@ export async function getOwnedSandbox(projectId: string) {
     .eq("id", projectId)
     .single();
   if (error || !project) return { error: "Project not found.", status: 404 } as const;
+  return { supabase, project, userId } as const;
+}
 
-  const { data: session } = await supabase
+export async function getOwnedSandbox(projectId: string) {
+  const owned = await getOwnedProject(projectId);
+  if ("error" in owned) return owned;
+
+  const { data: session } = await owned.supabase
     .from("sandbox_sessions")
     .select("id,status,preview_url,preview_port,expires_at,sandbox_name")
     .eq("project_id", projectId)
@@ -28,12 +34,12 @@ export async function getOwnedSandbox(projectId: string) {
 
   try {
     const sandbox = await getProjectSandbox(projectId);
-    const cwd = `${SANDBOX_CWD}/${project.repository_name}`;
-    const rootResult = await sandbox.runCommand({ cmd: "realpath", args: ["-e", cwd], timeoutMs: 5_000 });
+    const candidate = `${SANDBOX_CWD}/${owned.project.repository_name}`;
+    const rootResult = await sandbox.runCommand({ cmd: "realpath", args: ["-e", candidate], timeoutMs: 5_000 });
     if (rootResult.exitCode !== 0) return { error: "Project directory is unavailable.", status: 404 } as const;
     const projectRoot = (await rootResult.stdout()).trim();
 
-    return { supabase, project, session, sandbox, cwd: projectRoot, userId } as const;
+    return { ...owned, session, sandbox, cwd: projectRoot } as const;
   } catch {
     return { error: "Could not connect to the project sandbox. It may have expired; start a new preview to recreate it.", status: 502 } as const;
   }
