@@ -1,4 +1,5 @@
 import { createSign } from "node:crypto";
+import { createClient } from "@/lib/supabase/server";
 
 function base64url(value: string | Buffer) {
   return Buffer.from(value).toString("base64url");
@@ -55,16 +56,11 @@ export async function createGithubInstallationToken(installationId: string) {
   return data;
 }
 
-export async function getGithubInstallationToken(supabase: {
-  from: (table: string) => {
-    select: (columns: string) => {
-      eq: (column: string, value: string) => {
-        maybeSingle: () => Promise<{ data: { installation_id: string } | null; error: unknown }>;
-      };
-    };
-  };
-}, userId: string) {
+export async function getGithubInstallationToken(userId: string) {
   if (!process.env.GITHUB_APP_ID || !process.env.GITHUB_APP_PRIVATE_KEY) return null;
+  if (!/^[0-9a-f-]{36}$/i.test(userId)) return null;
+
+  const supabase = await createClient();
   const { data, error } = await supabase
     .from("github_app_installations")
     .select("installation_id")
