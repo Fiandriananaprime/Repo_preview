@@ -1,5 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
-import { getProjectSandbox, SANDBOX_CWD } from "@/lib/sandbox";
+import { getProjectSandbox, SANDBOX_CWD, SANDBOX_TIMEOUT_MS } from "@/lib/sandbox";
 import { isPathInsideProject, safeProjectPath } from "@/lib/validation";
 
 export { safeProjectPath };
@@ -38,6 +38,7 @@ export async function getOwnedSandbox(projectId: string) {
     const rootResult = await sandbox.runCommand({ cmd: "realpath", args: ["-e", candidate], timeoutMs: 5_000 });
     if (rootResult.exitCode !== 0) return { error: "Project directory is unavailable.", status: 404 } as const;
     const projectRoot = (await rootResult.stdout()).trim();
+    await sandbox.extendTimeout(SANDBOX_TIMEOUT_MS);
 
     return { ...owned, session, sandbox, cwd: projectRoot } as const;
   } catch {
