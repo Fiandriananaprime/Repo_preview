@@ -386,6 +386,22 @@ export function ProjectConsole({ project, initialSession }: { project: Project; 
     }
   }
 
+  async function restartAfterEnvironmentChange() {
+    if (!running) return false;
+    const data = await request(`/api/projects/${project.id}/restart`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ reinstallDependencies: false }),
+    });
+    setSession((current) => current ? {
+      ...current,
+      preview_url: data.previewUrl,
+      preview_port: data.port,
+      expires_at: data.expiresAt,
+    } : current);
+    return true;
+  }
+
   async function saveEnvironmentVariable() {
     if (!envName.trim() || !envValue) return;
     setBusy("env");
@@ -398,7 +414,8 @@ export function ProjectConsole({ project, initialSession }: { project: Project; 
       setEnvList((current) => [...current.filter((item) => item.name !== envName), { name: envName, updated_at: new Date().toISOString() }].sort((a, b) => a.name.localeCompare(b.name)));
       setEnvName("");
       setEnvValue("");
-      setNotice("Environment variable saved encrypted.");
+      const restarted = await restartAfterEnvironmentChange();
+      setNotice(restarted ? "Environment variable encrypted and preview restarted." : "Environment variable saved encrypted. It will apply next time the preview starts.");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not save variable.");
     } finally {
@@ -411,6 +428,8 @@ export function ProjectConsole({ project, initialSession }: { project: Project; 
     try {
       await request(`/api/projects/${project.id}/env?name=${encodeURIComponent(name)}`, { method: "DELETE" });
       setEnvList((current) => current.filter((item) => item.name !== name));
+      const restarted = await restartAfterEnvironmentChange();
+      setNotice(restarted ? `${name} deleted and preview restarted.` : `${name} deleted.`);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not delete variable.");
     }
