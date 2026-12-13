@@ -39,6 +39,7 @@ type Session = {
 type Version = { sha: string; createdAt: string; message: string };
 type BranchPreview = { id: string; preview_key: string; source_ref: string; source_type: "branch" | "pull_request"; preview_url: string | null; preview_port: number | null; status: string; expires_at: string | null };
 type EnvVariable = { name: string; updated_at: string };
+type FileEntry = { name: string; path: string; type: "file" | "directory" };
 
 const tabs = [
   { id: "preview", label: "Preview", icon: ExternalLink },
@@ -63,7 +64,8 @@ export function ProjectConsole({ project, initialSession }: { project: Project; 
   const [screenshotVersion, setScreenshotVersion] = useState(0);
   const [previewRefreshKey, setPreviewRefreshKey] = useState(0);
   const [logText, setLogText] = useState("");
-  const [fileList, setFileList] = useState<string[]>([]);
+  const [directoryEntries, setDirectoryEntries] = useState<FileEntry[]>([]);
+  const [currentDirectory, setCurrentDirectory] = useState(".");
   const [selectedFile, setSelectedFile] = useState("");
   const [fileContent, setFileContent] = useState("");
   const [fileIsBinary, setFileIsBinary] = useState(false);
@@ -85,7 +87,7 @@ export function ProjectConsole({ project, initialSession }: { project: Project; 
   const socketRef = useRef<WebSocket | null>(null);
 
   const running = session?.status === "running" && Boolean(session.preview_url);
-  const visibleFiles = fileList.filter((path) => path.toLowerCase().includes(fileQuery.toLowerCase()));
+  const visibleEntries = directoryEntries.filter((entry) => entry.name.toLowerCase().includes(fileQuery.toLowerCase()));
   const editorExtensions = selectedFile.endsWith(".json") ? [json()]
     : /\.(tsx?|jsx?)$/.test(selectedFile) ? [javascript({ jsx: true, typescript: /\.tsx?$/.test(selectedFile) })]
     : /\.html?$/.test(selectedFile) ? [html()]
@@ -101,6 +103,12 @@ export function ProjectConsole({ project, initialSession }: { project: Project; 
     if (!response.ok) throw new Error(data?.error || `Request failed (${response.status}).`);
     return data;
   }, []);
+
+  const loadDirectory = useCallback(async (directory: string) => {
+    const data = await request(`/api/projects/${project.id}/files?directory=${encodeURIComponent(directory)}`);
+    setDirectoryEntries(data.entries || []);
+    setCurrentDirectory(data.directory || directory);
+  }, [project.id, request]);
 
   const refreshProject = useCallback(async () => {
     const data = await request("/api/projects");
@@ -226,10 +234,9 @@ export function ProjectConsole({ project, initialSession }: { project: Project; 
 
   useEffect(() => {
     if (tab !== "files") return;
-    void request(`/api/projects/${project.id}/files`)
-      .then((data) => setFileList(data.files || []))
+    void loadDirectory(currentDirectory)
       .catch((cause) => setError(cause instanceof Error ? cause.message : "Could not list files."));
-  }, [project.id, request, tab]);
+  }, [currentDirectory, loadDirectory, tab]);
 
   useEffect(() => {
     if (tab !== "environment") return;
@@ -441,7 +448,7 @@ export function ProjectConsole({ project, initialSession }: { project: Project; 
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ path: newFilePath, content: "" }),
       });
-      setFileList((files) => [...files, newFilePath].sort());
+      await loadDirectory(currentDirectory);
       setNewFilePath("");
       setNotice("File created.");
     } catch (cause) {
@@ -456,7 +463,7 @@ export function ProjectConsole({ project, initialSession }: { project: Project; 
     setBusy("file");
     try {
       await request(`/api/projects/${project.id}/files?path=${encodeURIComponent(selectedFile)}`, { method: "DELETE" });
-      setFileList((files) => files.filter((item) => item !== selectedFile));
+      await loadDirectory(currentDirectory);
       setSelectedFile("");
       setFileContent("");
       setFileIsBinary(false);
@@ -482,12 +489,13 @@ export function ProjectConsole({ project, initialSession }: { project: Project; 
         reader.onload = () => resolve(String(reader.result).split(",")[1] || "");
         reader.readAsDataURL(file);
       });
+      const uploadPath = currentDirectory === "." ? file.name : `${currentDirectory}/${file.name}`;
       await request(`/api/projects/${project.id}/files/upload`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ path: file.name, contentBase64 }),
+        body: JSON.stringify({ path: uploadPath, contentBase64 }),
       });
-      setFileList((files) => [...new Set([...files, file.name])].sort());
+      await loadDirectory(currentDirectory);
       setNotice(`Uploaded ${file.name}.`);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Upload failed.");
@@ -771,14 +779,14 @@ export function ProjectConsole({ project, initialSession }: { project: Project; 
         {tab === "files" && (
           <section className="grid min-h-[65vh] overflow-hidden rounded-xl border border-white/[0.08] bg-[#0a1017] lg:grid-cols-[280px_1fr]">
             <aside className="border-b border-white/[0.08] p-3 lg:border-b-0 lg:border-r">
-              <div className="mb-3 flex items-center justify-between"><p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Project files</p><button onClick={() => void request(`/api/projects/${project.id}/files`).then((data)=>setFileList(data.files||[])).catch(()=>undefined)} aria-label="Refresh files"><RefreshCw size={12}/></button></div>
+              <div className="mb-2 flex items-center justify-between"><p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Project files</p><button onClick={() => void loadDirectory(currentDirectory).catch(()=>undefined)} aria-label="Refresh files"><RefreshCw size={12}/></button></div><div className="mb-2 flex items-center gap-2 text-[10px] text-slate-500"><button disabled={currentDirectory === "."} onClick={() => { const parent = currentDirectory.includes("/") ? currentDirectory.slice(0, currentDirectory.lastIndexOf("/")) : "."; void loadDirectory(parent); }} className="rounded border border-white/10 px-2 py-1 disabled:opacity-30">Up</button><span className="truncate font-mono">{currentDirectory === "." ? "/" : `/${currentDirectory}`}</span></div>
               <input value={fileQuery} onChange={(event) => setFileQuery(event.target.value)} placeholder="Search files…" aria-label="Search project files" className="mb-2 w-full rounded-md border border-white/10 bg-[#060a0f] px-2 py-2 text-[10px] outline-none" />
               <div className="mb-3 flex gap-1">
                 <input value={newFilePath} onChange={(event)=>setNewFilePath(event.target.value)} placeholder="folder/new-file.txt" className="min-w-0 flex-1 rounded-md border border-white/10 bg-[#060a0f] px-2 py-2 text-[10px] outline-none"/>
                 <button onClick={()=>void createFile()} className="rounded-md border border-white/10 px-2" aria-label="Create file"><FilePlus2 size={13}/></button>
               </div>
               <label className="mb-3 flex cursor-pointer items-center justify-center gap-2 rounded-md border border-dashed border-white/15 px-2 py-2 text-[10px] text-slate-400 hover:text-white"><HardDriveUpload size={12}/> Upload file (1 MB)<input type="file" className="hidden" onChange={(event)=>void uploadFile(event.target.files?.[0])}/></label>
-              <div className="max-h-[50vh] space-y-0.5 overflow-auto">{visibleFiles.map((path)=><button key={path} onClick={()=>void openFile(path)} className={`flex w-full items-center gap-2 truncate rounded-md px-2 py-1.5 text-left font-mono text-[10px] ${selectedFile===path?"bg-[#72f5d1]/10 text-[#72f5d1]":"text-slate-400 hover:bg-white/5"}`}><FileCode2 size={11}/><span className="truncate">{path}</span></button>)}</div>
+              <div className="max-h-[50vh] space-y-0.5 overflow-auto">{visibleEntries.map((entry)=><button key={entry.path} onClick={()=>entry.type === "directory" ? void loadDirectory(entry.path) : void openFile(entry.path)} className={`flex w-full items-center gap-2 truncate rounded-md px-2 py-1.5 text-left font-mono text-[10px] ${selectedFile===entry.path?"bg-[#72f5d1]/10 text-[#72f5d1]":"text-slate-400 hover:bg-white/5"}`}>{entry.type === "directory" ? <Folder size={11} className="text-[#72f5d1]"/> : <FileCode2 size={11}/>}<span className="truncate">{entry.name}</span></button>)}{visibleEntries.length === 0 && <p className="px-2 py-3 text-[10px] text-slate-600">This folder is empty.</p>}</div>
             </aside>
             <div className="flex min-h-[500px] min-w-0 flex-col">
               {selectedFile ? <><div className="flex items-center justify-between border-b border-white/10 px-4 py-3"><span className="truncate text-xs text-slate-300">{selectedFile}</span><div className="flex items-center gap-2"><a href={`/api/projects/${project.id}/files?path=${encodeURIComponent(selectedFile)}&download=1`} className="rounded-md border border-white/10 px-3 py-1.5 text-[10px] hover:bg-white/5">Download</a><button onClick={()=>void deleteFile()} disabled={Boolean(busy)} aria-label="Delete file" className="rounded-md border border-rose-400/20 px-2 py-1.5 text-[10px] text-rose-300 hover:bg-rose-400/10 disabled:opacity-40"><Trash2 size={12}/></button><button onClick={()=>void saveFile()} disabled={Boolean(busy)||fileIsBinary} className="rounded-md bg-[#72f5d1] px-3 py-1.5 text-[10px] font-semibold text-[#04100d] disabled:opacity-40"><Save size={11} className="mr-1 inline"/> Save</button></div></div><div className="min-h-[480px] flex-1 overflow-auto bg-[#080d12] text-sm">{fileIsBinary ? <div className="grid min-h-[480px] place-items-center px-6 text-center text-xs text-slate-500">This file is binary or larger than the 200 KB editor limit. Use Download to retrieve it.</div> : <CodeMirror value={fileContent} onChange={setFileContent} height="100%" theme="dark" extensions={editorExtensions} basicSetup={{ lineNumbers: true, foldGutter: true, highlightActiveLine: true, bracketMatching: true, autocompletion: true }}/>}</div></> : <div className="grid flex-1 place-items-center text-xs text-slate-500"><p><Folder size={18} className="mx-auto mb-2"/>Select a file to edit</p></div>}
