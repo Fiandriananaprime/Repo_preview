@@ -25,8 +25,8 @@ export default function HelpPage() {
         </div>
         <section className="mt-12 border-t border-white/[0.08] pt-8"><div className="flex items-center gap-2"><LifeBuoy size={17} className="text-[#72f5d1]"/><h2 className="text-base font-semibold text-white">Frequently asked questions</h2></div>
           <div className="mt-5 space-y-4">
-            <article><h3 className="text-sm font-medium text-slate-200">Can I preview any GitHub repository?</h3><p className="mt-1 text-xs leading-6 text-slate-400">Not yet. Repository import, sandbox creation, and code execution are under development. The current workspace is an interface preview and does not launch repository code.</p></article>
-            <article><h3 className="text-sm font-medium text-slate-200">Are private repositories supported?</h3><p className="mt-1 text-xs leading-6 text-slate-400">GitHub sign-in is available. Private repository import, permissions handling, and secure cloning are not implemented yet.</p></article>
+            <article><h3 className="text-sm font-medium text-slate-200">Can I preview any GitHub repository?</h3><p className="mt-1 text-xs leading-6 text-slate-400">Public GitHub repositories with a Node.js package.json and a dev or start script can be imported into an isolated sandbox. The current runtime uses npm and expects the preview server on port 3000.</p></article>
+            <article><h3 className="text-sm font-medium text-slate-200">Are private repositories supported?</h3><p className="mt-1 text-xs leading-6 text-slate-400">Not yet. Private repositories require a GitHub App installation flow and repository-scoped credentials, which are not configured.</p></article>
             <article><h3 className="text-sm font-medium text-slate-200">Where should I report a security issue?</h3><p className="mt-1 text-xs leading-6 text-slate-400">Do not publish exploitable vulnerabilities in a public issue. Use GitHub's private vulnerability reporting for this repository if enabled.</p></article>
           </div>
         </section>
