@@ -148,7 +148,7 @@ export function ProjectConsole({ project, initialSession }: { project: Project; 
       });
       setNotice(`Preview running · ${data.framework} · ${data.packageManager} · port ${data.port}`);
       window.setTimeout(() => {
-        void request(`/api/projects/${project.id}/screenshot`, { method: "POST" }).catch(() => undefined);
+        void request(`/api/projects/${project.id}/screenshot`, { method: "POST" }).then(() => setScreenshotVersion((version) => version + 1)).catch(() => undefined);
       }, 5_000);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not start preview.");
@@ -558,6 +558,11 @@ export function ProjectConsole({ project, initialSession }: { project: Project; 
       setBranchPreviews((current) => [data.preview, ...current]);
       setBranchRef("");
       setNotice(`Preview ready · ${data.framework} · ${data.packageManager}`);
+      window.setTimeout(() => {
+        void request(`/api/projects/${project.id}/previews/${data.preview.id}/screenshot`, { method: "POST" })
+          .then(() => setBranchScreenshotVersions((current) => ({ ...current, [data.preview.id]: (current[data.preview.id] ?? 0) + 1 })))
+          .catch(() => undefined);
+      }, 5_000);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not create branch preview.");
     } finally {
@@ -577,6 +582,19 @@ export function ProjectConsole({ project, initialSession }: { project: Project; 
       setBusy("");
     }
   }
+
+  useEffect(() => {
+    const runningBranches = branchPreviews.filter((item) => item.status === "running");
+    if (runningBranches.length === 0) return;
+    const timer = window.setInterval(() => {
+      for (const item of runningBranches) {
+        void request(`/api/projects/${project.id}/previews/${item.id}/screenshot`, { method: "POST" })
+          .then(() => setBranchScreenshotVersions((current) => ({ ...current, [item.id]: (current[item.id] ?? 0) + 1 })))
+          .catch(() => undefined);
+      }
+    }, 5 * 60 * 1000);
+    return () => window.clearInterval(timer);
+  }, [branchPreviews, project.id, request]);
 
   async function restartBranchPreview(previewId: string) {
     setBusy(previewId);
