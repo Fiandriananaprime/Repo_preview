@@ -8,10 +8,10 @@
             ├── GitHub App installation-token exchange
             └── Vercel Sandbox control plane
                   └── Isolated Firecracker microVM per imported project
-                        ├── Preview process and logs
+                        ├── Preview process and logs (snapshots persisted in Supabase)
                         ├── Authenticated PTY WebSocket
                         ├── Project files and Git checkpoints
-                        └── On-demand Playwright screenshots
+                        └── Automatic and periodic Playwright screenshots (private Supabase Storage)
 
 ## Project lifecycle
 
@@ -24,11 +24,11 @@
 7. Enforce source and post-install storage limits; install dependencies with lifecycle scripts disabled.
 8. Set network egress to deny-all before running untrusted project scripts.
 9. Start the preview and an owner-token-protected WebSocket PTY. Only the application server receives project environment variables.
-10. Persist preview logs inside the Sandbox; expose owner-authenticated log and screenshot endpoints.
-11. Store user environment variables encrypted with AES-256-GCM. The UI never reads existing secret values back.
-12. Save version checkpoints as Git commits; restoration creates a recovery branch before resetting.
-13. Stop or expire previews after the idle timeout. A cron route cleans expired and abandoned Sandboxes.
-14. Keep upstream sync fast-forward-only and block it when local changes exist.
+10. Persist preview log snapshots in an owner-scoped PostgreSQL table; keep live polling and fallback reads available after Sandbox expiry.\n11. Capture screenshots after startup and every five minutes for active main and branch previews; store them in a private Supabase Storage bucket with project-owner RLS policies.
+12. Store user environment variables encrypted with AES-256-GCM. The UI never reads existing secret values back.
+13. Save version checkpoints as Git commits; restoration creates a recovery branch before resetting.
+14. Stop or expire previews after the idle timeout. A cron route cleans expired and abandoned Sandboxes.
+15. Keep upstream sync fast-forward-only and block it when local changes exist.\n16. Expose startup stages (preparing, installing, starting, checking) to the project console and record lifecycle notifications in the dashboard inbox.
 
 ## Security boundaries
 
@@ -45,7 +45,7 @@
 
 ## External setup required
 
-- Apply supabase/migrations/20261213150000_project_console.sql to Supabase before using environment variables, GitHub App installs, extra previews or rate limiting.
+- Apply every file under `supabase/migrations/` in lexical filename order. The migration filenames match the connected Supabase project migration history.
 - Set ENV_ENCRYPTION_KEY, CRON_SECRET, and SUPABASE_SERVICE_ROLE_KEY in Vercel Production and Preview environments.
 - Create a GitHub App with repository Contents (read) and Metadata (read) permissions, install it for each GitHub account, and set GITHUB_APP_ID, GITHUB_APP_SLUG, and GITHUB_APP_PRIVATE_KEY.
 - Set the GitHub App Setup URL to https://repo-preview.vercel.app/api/github/callback.
@@ -58,5 +58,5 @@
 - Text editing is limited to 200 KB per file; uploads and binary downloads are limited to 1 MB.
 - Screenshot capture installs/uses Playwright Chromium inside the Sandbox and requires the screenshot egress allowlist.
 - Version history is stored in local Git commits inside the Sandbox and is not a remote backup.
-- Branch and pull-request previews use separate Sandboxes, with UI controls for creation, opening, screenshots, stopping and deletion. Their PTY and logs endpoints are available; dedicated branch terminal/log panels remain a UI refinement.
-- Production deployment requires a Vercel OAuth/account connection and per-project Vercel project authorization; it is not activated by setting a global token.
+- Branch and pull-request previews use separate Sandboxes, persistent screenshots, periodic capture, PTY terminal and log panels, with controls for creation, opening, stopping and deletion.
+- Production deployment currently uses an authenticated Vercel Git import handoff. It does not automatically deploy uncommitted Sandbox changes; a fully automated Vercel OAuth/project authorization flow remains future work.
