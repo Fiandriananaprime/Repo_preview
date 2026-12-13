@@ -1,6 +1,6 @@
 "use client";
 import {useState} from "react";
-import {ArrowUpRight,Box,Check,Clock3,Code2,Github,GitBranch,Layers3,Plus,Search,Settings2,ShieldCheck,Sparkles,TerminalSquare,X,LogOut} from "lucide-react";
+import {ArrowUpRight,Box,Check,Clock3,Code2,Github,GitBranch,Plus,Search,Settings2,ShieldCheck,Sparkles,TerminalSquare,X,LogOut} from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 
 export function Workspace({userName}:{userName:string}) {\n const supabase = createClient();
