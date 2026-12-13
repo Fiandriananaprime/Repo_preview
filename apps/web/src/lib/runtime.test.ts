@@ -103,7 +103,9 @@ describe("detectPythonRuntime", () => {
   it("installs FastAPI dependencies declared by Poetry without requirements.txt", () => {
     const result = detectPythonRuntime(
       "",
-      '[tool.poetry.dependencies]\\npython = "^3.12"\\nfastapi = "^0.115"',
+      `[tool.poetry.dependencies]
+python = "^3.12"
+fastapi = "^0.115"`,
       ["pyproject.toml", "main.py"],
     );
     expect(result?.framework).toBe("fastapi");
