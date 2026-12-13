@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readBoundedJson } from "@/lib/read-bounded-json";
 import { getOwnedSandbox, resolveProjectDirectory, resolveProjectPath, safeProjectPath } from "@/lib/project-sandbox";
 
 export const runtime = "nodejs";
@@ -96,8 +97,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const { id } = await context.params;
   const access = await getOwnedSandbox(id);
   if ("error" in access) return NextResponse.json({ error: access.error }, { status: access.status });
-  let body: { path?: unknown; content?: unknown };
-  try { body = await request.json(); } catch { return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 }); }
+  const parsed = await readBoundedJson<{ path?: unknown; content?: unknown }>(request, 300_000);
+  if (!parsed.ok) return NextResponse.json({ error: parsed.reason === "too_large" ? "Request body exceeds the 200 KB file limit." : "Invalid JSON body." }, { status: parsed.reason === "too_large" ? 413 : 400 });
+  const body = parsed.data;
 
   const path = safeProjectPath(body.path);
   if (!path || typeof body.content !== "string") return NextResponse.json({ error: "A valid path and text content are required." }, { status: 400 });
@@ -124,8 +126,9 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
   const access = await getOwnedSandbox(id);
   if ("error" in access) return NextResponse.json({ error: access.error }, { status: access.status });
 
-  let body: { path?: unknown; content?: unknown };
-  try { body = await request.json(); } catch { return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 }); }
+  const parsed = await readBoundedJson<{ path?: unknown; content?: unknown }>(request, 300_000);
+  if (!parsed.ok) return NextResponse.json({ error: parsed.reason === "too_large" ? "Request body exceeds the 200 KB file limit." : "Invalid JSON body." }, { status: parsed.reason === "too_large" ? 413 : 400 });
+  const body = parsed.data;
   const path = safeProjectPath(body.path);
   if (!path || typeof body.content !== "string") return NextResponse.json({ error: "A valid path and text content are required." }, { status: 400 });
   if (Buffer.byteLength(body.content, "utf8") > MAX_FILE_BYTES) return NextResponse.json({ error: "File exceeds the 200 KB editor limit." }, { status: 413 });
