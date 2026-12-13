@@ -26,6 +26,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 
 type Project = {
@@ -317,12 +318,12 @@ export function Workspace({ userName }: { userName: string }) {
     <main className="min-h-screen bg-[#05080c]">
       {/* mobile top bar */}
       <div className="sticky top-0 z-30 flex items-center justify-between border-b border-white/[0.07] bg-[#05080c]/85 px-4 py-3 backdrop-blur-xl lg:hidden">
-        <a href="/" className="flex items-center gap-2">
+        <Link href="/" className="flex items-center gap-2">
           <img src="/logo.svg" alt="" width="26" height="26" className="rounded-lg" />
           <span className="text-[13px] font-semibold text-white">
             repo<span className="text-[#72f5d1]">preview</span>
           </span>
-        </a>
+        </Link>
         <div className="flex items-center gap-2">
           <button
             onClick={openImport}
@@ -347,7 +348,7 @@ export function Workspace({ userName }: { userName: string }) {
         }`}
       >
         <div className="flex items-center justify-between">
-          <a href="/" className="flex items-center gap-2.5 px-1">
+          <Link href="/" className="flex items-center gap-2.5 px-1">
             <img src="/logo.svg" alt="" width="30" height="30" className="rounded-[9px] ring-1 ring-white/10" />
             <span className="text-[14px] font-semibold text-white">
               repo<span className="text-[#72f5d1]">preview</span>
@@ -355,7 +356,7 @@ export function Workspace({ userName }: { userName: string }) {
             <span className="rounded-full border border-white/10 px-1.5 py-0.5 text-[9px] font-medium text-slate-500">
               Beta
             </span>
-          </a>
+          </Link>
           <button
             onClick={() => setSidebarOpen(false)}
             aria-label="Close navigation"
