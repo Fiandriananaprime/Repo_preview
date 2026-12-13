@@ -42,10 +42,12 @@ const server = http.createServer((_request, response) => {
 server.on("upgrade", (request, socket) => {
   const url = new URL(request.url || "/", "http://127.0.0.1");
   const supplied = url.searchParams.get("token") || "";
+  const origin = request.headers.origin || "";
+  const expectedOrigin = process.env.REPO_PREVIEW_ORIGIN || "";
   const key = request.headers["sec-websocket-key"];
   const valid = supplied.length === token.length &&
     crypto.timingSafeEqual(Buffer.from(supplied), Buffer.from(token));
-  if (url.pathname !== "/terminal" || !valid || typeof key !== "string" || clients.size >= 2) {
+  if (url.pathname !== "/terminal" || !expectedOrigin || origin !== expectedOrigin || !valid || typeof key !== "string" || clients.size >= 2) {
     socket.write("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n");
     socket.destroy();
     return;
@@ -61,6 +63,7 @@ server.on("upgrade", (request, socket) => {
     env: { ...process.env, TERM: "xterm-256color", COLUMNS: "120", LINES: "32" },
     stdio: ["pipe", "pipe", "pipe"],
   });
+  child.on("error", () => closeClient(socket, child));
   child.stdout.on("data", (chunk) => { if (!socket.destroyed) socket.write(frame(1, chunk)); });
   child.stderr.on("data", (chunk) => { if (!socket.destroyed) socket.write(frame(1, chunk)); });
   child.on("exit", (code) => {
