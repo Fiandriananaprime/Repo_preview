@@ -17,11 +17,11 @@ export function AuthForm({ mode }: { mode: Mode }) {
   const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(false);
   const isSignup = mode === "signup";
-  const supabase = createClient();
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(""); setNotice(""); setLoading(true);
+    const supabase = createClient();
     const result = isSignup
       ? await supabase.auth.signUp({ email, password, options: { data: { full_name: name }, emailRedirectTo: `${window.location.origin}/auth/callback` } })
       : await supabase.auth.signInWithPassword({ email, password });
@@ -36,6 +36,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
 
   async function social(provider: "github" | "google" | "facebook") {
     setError(""); setLoading(true);
+    const supabase = createClient();
     const { error: authError } = await supabase.auth.signInWithOAuth({
       provider,
       options: { redirectTo: `${window.location.origin}/auth/callback?next=/dashboard` },
