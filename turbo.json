@@ -18,6 +18,9 @@
     },
     "test:integration": {
       "outputs": []
+    },
+    "test:e2e": {
+      "outputs": []
     }
   },
   "globalEnv": [
