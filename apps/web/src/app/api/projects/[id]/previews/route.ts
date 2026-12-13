@@ -65,11 +65,32 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const previewKey = `${type === "branch" ? "branch" : "pr"}:${ref}`;
   const { data: existing } = await access.supabase
     .from("project_previews")
-    .select("id,status,preview_url")
+    .select("id,status,preview_url,sandbox_name")
     .eq("project_id", id)
     .eq("preview_key", previewKey)
     .maybeSingle();
-  if (existing) return NextResponse.json({ error: "A preview for this branch or pull request already exists. Delete it before recreating it." }, { status: 409 });
+  if (existing && existing.status !== "expired") {
+    return NextResponse.json({
+      error: existing.status === "stopped"
+        ? "This preview is stopped. Use Restart to resume it, or delete it before recreating."
+        : "A preview for this branch or pull request already exists.",
+    }, { status: 409 });
+  }
+  if (existing?.status === "expired") {
+    try {
+      const oldSandbox = await Sandbox.get({ name: existing.sandbox_name });
+      await oldSandbox.stop().catch(() => undefined);
+      await oldSandbox.delete().catch(() => undefined);
+    } catch {
+      // The scheduled cleanup may already have removed the expired Sandbox.
+    }
+    const { error: cleanupError } = await access.supabase
+      .from("project_previews")
+      .delete()
+      .eq("id", existing.id)
+      .eq("project_id", id);
+    if (cleanupError) return NextResponse.json({ error: "Could not remove the expired preview record. Delete it before recreating." }, { status: 500 });
+  }
 
   const activeSince = new Date().toISOString();
   await access.supabase.from("project_previews").update({
