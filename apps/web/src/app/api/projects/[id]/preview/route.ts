@@ -121,6 +121,7 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
   catch { return NextResponse.json({ error: "Set ENV_ENCRYPTION_KEY before starting previews. Generate it with: openssl rand -base64 32" }, { status: 503 }); }
 
   let sandbox: Sandbox | null = null;
+  await supabase.from("sandbox_sessions").update({ status: "starting", startup_stage: "preparing" }).eq("id", session.id);
   try {
     try {
       sandbox = await getProjectSandbox(id);
@@ -206,6 +207,7 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
     }
 
     let install;
+    await supabase.from("sandbox_sessions").update({ startup_stage: "installing" }).eq("id", session.id);
     await sandbox.update({ networkPolicy: repositoryNetworkPolicy });
     try {
       install = await sandbox.runCommand({
@@ -228,6 +230,7 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
       throw new PreviewStartupError(`Installed project exceeds the ${storageLimitMb} MB sandbox storage limit.`, 413);
     }
 
+    await supabase.from("sandbox_sessions").update({ startup_stage: "starting" }).eq("id", session.id);
     const launchCommand = [runtimeConfig.runCommand, ...runtimeConfig.runArgs].map(shellQuote).join(" ");
     const launchScript = `mkdir -p /tmp && nohup ${launchCommand} > /tmp/repo-preview-preview.log 2>&1 < /dev/null & echo $! > /tmp/repo-preview-preview.pid`;
     await sandbox.runCommand({
@@ -248,12 +251,14 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
       timeoutMs: 5_000,
     });
 
+    await supabase.from("sandbox_sessions").update({ startup_stage: "checking" }).eq("id", session.id);
     const previewReady = await waitForSandboxPort(sandbox, runtimeConfig.port);
     const terminalReady = previewReady && await waitForSandboxPort(sandbox, TERMINAL_PORT, 6);
     if (!previewReady || !terminalReady) {
       await sandbox.stop().catch(() => undefined);
       await supabase.from("sandbox_sessions").update({
         status: "failed",
+        startup_stage: null,
         preview_url: null,
         preview_port: null,
         terminal_token_encrypted: null,
@@ -266,6 +271,7 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
     const expiresAt = new Date(Date.now() + PREVIEW_IDLE_TIMEOUT_MS).toISOString();
     const { error: updateError } = await supabase.from("sandbox_sessions").update({
       status: "running",
+      startup_stage: null,
       preview_url: previewUrl,
       preview_port: runtimeConfig.port,
       terminal_token_encrypted: encryptedTerminalToken,
@@ -293,6 +299,7 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
     }
     await supabase.from("sandbox_sessions").update({
       status: "failed",
+      startup_stage: null,
       preview_url: null,
       preview_port: null,
       terminal_token_encrypted: null,
