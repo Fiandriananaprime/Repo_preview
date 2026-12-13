@@ -47,6 +47,15 @@ export async function DELETE(_request: Request, context: { params: Promise<{ id:
     }, { status: 502 });
   }
 
+  const screenshotPaths = [
+    `${id}/latest.png`,
+    ...(previews ?? []).map((preview) => `${id}/branches/${preview.id}/latest.png`),
+  ];
+  const { error: screenshotError } = await supabase.storage.from("project-screenshots").remove(screenshotPaths);
+  if (screenshotError) {
+    return NextResponse.json({ error: "Sandboxes were deleted, but project screenshots could not be cleaned up. Retry project deletion." }, { status: 502 });
+  }
+
   const { error } = await supabase.from("projects").delete().eq("id", id);
   if (error) return NextResponse.json({ error: "Sandboxes deleted, but the project record could not be removed." }, { status: 500 });
   return NextResponse.json({ deleted: true, branchPreviews: previews?.length ?? 0 });
