@@ -12,6 +12,19 @@ function authorized(request: Request) {
   return timingSafeEqual(Buffer.from(provided), Buffer.from(secret));
 }
 
+
+async function deleteSandboxIfPresent(name: string) {
+  try {
+    const sandbox = await Sandbox.get({ name });
+    await sandbox.stop().catch(() => undefined);
+    await sandbox.delete();
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "";
+    if (/not found|404|does not exist/i.test(message)) return;
+    throw error;
+  }
+}
+
 export async function GET(request: Request) {
   if (!authorized(request)) return Response.json({ error: "Unauthorized." }, { status: 401 });
 
@@ -40,9 +53,7 @@ export async function GET(request: Request) {
   const failures: string[] = [];
   for (const session of expired ?? []) {
     try {
-      const sandbox = await Sandbox.get({ name: session.sandbox_name });
-      await sandbox.stop().catch(() => undefined);
-      await sandbox.delete().catch(() => undefined);
+      await deleteSandboxIfPresent(session.sandbox_name);
       const { error: updateError } = await supabase.from("sandbox_sessions").update({
         status: "expired",
         preview_url: null,
@@ -97,9 +108,7 @@ export async function GET(request: Request) {
   if (!branchError) {
     for (const preview of expiredBranches ?? []) {
       try {
-        const sandbox = await Sandbox.get({ name: preview.sandbox_name });
-        await sandbox.stop().catch(() => undefined);
-        await sandbox.delete().catch(() => undefined);
+        await deleteSandboxIfPresent(preview.sandbox_name);
         const { error: updateError } = await supabase.from("project_previews").update({
           status: "expired",
           preview_url: null,
@@ -125,9 +134,7 @@ export async function GET(request: Request) {
   if (!oldBranchesError) {
     for (const preview of abandonedBranches ?? []) {
       try {
-        const sandbox = await Sandbox.get({ name: preview.sandbox_name });
-        await sandbox.stop().catch(() => undefined);
-        await sandbox.delete().catch(() => undefined);
+        await deleteSandboxIfPresent(preview.sandbox_name);
         const { error: deleteError } = await supabase.from("project_previews").delete().eq("id", preview.id);
         if (deleteError) throw deleteError;
         cleaned.push(preview.id);
