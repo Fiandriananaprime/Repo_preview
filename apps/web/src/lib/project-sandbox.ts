@@ -214,7 +214,7 @@ async function runSafeProjectFileOperation(
   const scriptPath = `/tmp/repo-preview-safe-fs-${nonce}.cjs`;
   const dataPath = content ? `/tmp/repo-preview-safe-data-${nonce}` : "";
   const files = [{ path: scriptPath, content: Buffer.from(SAFE_PROJECT_FS_SCRIPT, "utf8") }];
-  if (content) files.push({ path: dataPath, content });
+  if (content) files.push({ path: dataPath, content: Buffer.from(content) });
   await sandbox.writeFiles(files);
 
   try {
