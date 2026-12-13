@@ -38,11 +38,6 @@ export function DemoWindow() {
   const [tick, setTick] = useState(0);
 
   useEffect(() => {
-    if (tab !== "Terminal") return;
-    setLines(0);
-  }, [tab]);
-
-  useEffect(() => {
     if (tab !== "Terminal" || lines >= terminal.length) return;
     const timer = setTimeout(() => setLines((value) => value + 1), 520);
     return () => clearTimeout(timer);
@@ -118,7 +113,10 @@ export function DemoWindow() {
                   <button
                     key={item}
                     type="button"
-                    onClick={() => setTab(item)}
+                    onClick={() => {
+                      if (item === "Terminal" && tab !== item) setLines(0);
+                      setTab(item);
+                    }}
                     className={`rounded-md px-2.5 py-1 text-[10px] font-medium transition ${
                       tab === item ? "bg-white/[0.08] text-white shadow-sm" : "text-slate-500 hover:text-slate-300"
                     }`}

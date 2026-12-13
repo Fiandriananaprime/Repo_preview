@@ -20,7 +20,7 @@ export function Reveal({
     const node = ref.current;
     if (!node) return;
     if (typeof IntersectionObserver === "undefined") {
-      setVisible(true);
+      node.dataset.visible = "true";
       return;
     }
     const observer = new IntersectionObserver(

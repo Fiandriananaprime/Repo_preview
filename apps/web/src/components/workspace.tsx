@@ -26,6 +26,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 
 type Project = {
@@ -57,6 +58,15 @@ export function Workspace({ userName }: { userName: string }) {
   const [notice, setNotice] = useState("");
   const [query, setQuery] = useState("");
   const searchRef = useRef<HTMLInputElement>(null);
+  const [toolProject, setToolProject] = useState<Project | null>(null);
+  const [toolMode, setToolMode] = useState<"terminal" | "files">("terminal");
+  const [command, setCommand] = useState("");
+  const [terminalOutput, setTerminalOutput] = useState("");
+  const [terminalBusy, setTerminalBusy] = useState(false);
+  const [fileList, setFileList] = useState<string[]>([]);
+  const [selectedFile, setSelectedFile] = useState("");
+  const [fileContent, setFileContent] = useState("");
+  const [fileBusy, setFileBusy] = useState(false);
 
   const initial = userName.slice(0, 1).toUpperCase();
   const activeCount = projects.filter((project) =>
@@ -96,6 +106,7 @@ export function Workspace({ userName }: { userName: string }) {
       if (event.key === "Escape") {
         setShowImport(false);
         setSidebarOpen(false);
+        setToolProject(null);
       }
       const target = event.target as HTMLElement | null;
       const typing = target && ["INPUT", "TEXTAREA"].includes(target.tagName);
@@ -200,6 +211,92 @@ export function Workspace({ userName }: { userName: string }) {
     }
   }
 
+  async function openTools(project: Project, mode: "terminal" | "files") {
+    setToolProject(project);
+    setToolMode(mode);
+    setTerminalOutput("");
+    setSelectedFile("");
+    setFileContent("");
+    setFileList([]);
+    setError("");
+    if (mode !== "files") return;
+
+    setFileBusy(true);
+    try {
+      const response = await fetch(`/api/projects/${project.id}/files`);
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not list files.");
+      setFileList(data.files || []);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not list files.");
+      setToolProject(null);
+    } finally {
+      setFileBusy(false);
+    }
+  }
+
+  async function runTerminal(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!toolProject || !command.trim()) return;
+    setTerminalBusy(true);
+    try {
+      const response = await fetch(`/api/projects/${toolProject.id}/terminal`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ command }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Command failed.");
+      setTerminalOutput(
+        (current) =>
+          current +
+          `$ ${command}\n${data.stdout || ""}${data.stderr ? `\n[stderr]\n${data.stderr}` : ""}\n[exit ${data.exitCode}]\n`,
+      );
+      setCommand("");
+    } catch (cause) {
+      setTerminalOutput((current) => current + `\n${cause instanceof Error ? cause.message : "Command failed."}\n`);
+    } finally {
+      setTerminalBusy(false);
+    }
+  }
+
+  async function openFile(path: string) {
+    if (!toolProject) return;
+    setFileBusy(true);
+    setSelectedFile(path);
+    setError("");
+    try {
+      const response = await fetch(`/api/projects/${toolProject.id}/files?path=${encodeURIComponent(path)}`);
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not open file.");
+      setFileContent(data.content);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not open file.");
+    } finally {
+      setFileBusy(false);
+    }
+  }
+
+  async function saveFile() {
+    if (!toolProject || !selectedFile) return;
+    setFileBusy(true);
+    setError("");
+    try {
+      const response = await fetch(`/api/projects/${toolProject.id}/files`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ path: selectedFile, content: fileContent }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not save file.");
+      setNotice(`Saved ${selectedFile}.`);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not save file.");
+    } finally {
+      setFileBusy(false);
+    }
+  }
+
   async function signOut() {
     await supabase.auth.signOut();
     location.assign("/");
@@ -221,12 +318,12 @@ export function Workspace({ userName }: { userName: string }) {
     <main className="min-h-screen bg-[#05080c]">
       {/* mobile top bar */}
       <div className="sticky top-0 z-30 flex items-center justify-between border-b border-white/[0.07] bg-[#05080c]/85 px-4 py-3 backdrop-blur-xl lg:hidden">
-        <a href="/" className="flex items-center gap-2">
+        <Link href="/" className="flex items-center gap-2">
           <img src="/logo.svg" alt="" width="26" height="26" className="rounded-lg" />
           <span className="text-[13px] font-semibold text-white">
             repo<span className="text-[#72f5d1]">preview</span>
           </span>
-        </a>
+        </Link>
         <div className="flex items-center gap-2">
           <button
             onClick={openImport}
@@ -251,7 +348,7 @@ export function Workspace({ userName }: { userName: string }) {
         }`}
       >
         <div className="flex items-center justify-between">
-          <a href="/" className="flex items-center gap-2.5 px-1">
+          <Link href="/" className="flex items-center gap-2.5 px-1">
             <img src="/logo.svg" alt="" width="30" height="30" className="rounded-[9px] ring-1 ring-white/10" />
             <span className="text-[14px] font-semibold text-white">
               repo<span className="text-[#72f5d1]">preview</span>
@@ -259,7 +356,7 @@ export function Workspace({ userName }: { userName: string }) {
             <span className="rounded-full border border-white/10 px-1.5 py-0.5 text-[9px] font-medium text-slate-500">
               Beta
             </span>
-          </a>
+          </Link>
           <button
             onClick={() => setSidebarOpen(false)}
             aria-label="Close navigation"
@@ -560,6 +657,18 @@ export function Workspace({ userName }: { userName: string }) {
                         </button>
                       )}
                       <button
+                        onClick={() => void openTools(project, "terminal")}
+                        className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-white/10 px-2.5 text-[11px] text-slate-300 transition hover:bg-white/[0.04]"
+                      >
+                        <TerminalSquare size={11} /> Terminal
+                      </button>
+                      <button
+                        onClick={() => void openTools(project, "files")}
+                        className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-white/10 px-2.5 text-[11px] text-slate-300 transition hover:bg-white/[0.04]"
+                      >
+                        <Code2 size={11} /> Files
+                      </button>
+                      <button
                         disabled={isBusy}
                         onClick={() => void syncProject(project.id)}
                         className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-white/10 px-2.5 text-[11px] text-slate-300 transition hover:bg-white/[0.04] disabled:opacity-50"
@@ -622,6 +731,127 @@ export function Workspace({ userName }: { userName: string }) {
           </span>
         </footer>
       </section>
+
+      {toolProject && (
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-label={`${toolProject.name} project tools`}
+            className="flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#101720] shadow-2xl"
+          >
+            <header className="flex items-center justify-between border-b border-white/10 px-5 py-4">
+              <div>
+                <p className="text-sm font-semibold text-white">{toolProject.name}</p>
+                <p className="mt-1 text-[10px] text-slate-500">
+                  {toolMode === "terminal"
+                    ? "Sandbox terminal · 30-second command limit"
+                    : "Project files · text files up to 200 KB"}
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => setToolMode("terminal")}
+                  className={`rounded-lg px-3 py-2 text-xs ${
+                    toolMode === "terminal" ? "bg-[#72f5d1]/10 text-[#72f5d1]" : "text-slate-400"
+                  }`}
+                >
+                  Terminal
+                </button>
+                <button
+                  onClick={() => {
+                    setToolMode("files");
+                    void openTools(toolProject, "files");
+                  }}
+                  className={`rounded-lg px-3 py-2 text-xs ${
+                    toolMode === "files" ? "bg-[#72f5d1]/10 text-[#72f5d1]" : "text-slate-400"
+                  }`}
+                >
+                  Files
+                </button>
+                <button
+                  aria-label="Close"
+                  onClick={() => setToolProject(null)}
+                  className="rounded-lg p-2 text-slate-400"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+            </header>
+            {error && <p role="alert" className="border-b border-rose-400/20 px-5 py-2 text-xs text-rose-200">{error}</p>}
+            {toolMode === "terminal" ? (
+              <div className="flex min-h-[420px] flex-col">
+                <pre className="min-h-0 flex-1 overflow-auto whitespace-pre-wrap bg-[#080d12] p-5 font-mono text-xs leading-relaxed text-slate-300">
+                  {terminalOutput || "Run a command inside this isolated project sandbox."}
+                </pre>
+                <form onSubmit={runTerminal} className="flex gap-2 border-t border-white/10 p-4">
+                  <span className="self-center font-mono text-sm text-[#72f5d1]">$</span>
+                  <input
+                    value={command}
+                    onChange={(event) => setCommand(event.target.value)}
+                    placeholder="npm run build"
+                    className="h-10 min-w-0 flex-1 rounded-lg border border-white/10 bg-[#080d12] px-3 font-mono text-xs text-white outline-none"
+                  />
+                  <button
+                    disabled={terminalBusy || !command.trim()}
+                    className="rounded-lg bg-[#72f5d1] px-4 text-xs font-bold text-[#07110f] disabled:opacity-50"
+                  >
+                    {terminalBusy ? "Running…" : "Run"}
+                  </button>
+                </form>
+              </div>
+            ) : (
+              <div className="grid min-h-[480px] flex-1 grid-cols-[220px_1fr] overflow-hidden">
+                <aside className="overflow-auto border-r border-white/10 p-3">
+                  <p className="mb-3 text-[10px] font-semibold uppercase tracking-wider text-slate-500">Files</p>
+                  {fileBusy && !fileList.length ? (
+                    <p className="text-xs text-slate-500">Loading…</p>
+                  ) : (
+                    fileList.map((path) => (
+                      <button
+                        key={path}
+                        onClick={() => void openFile(path)}
+                        className={`block w-full truncate rounded-md px-2 py-1.5 text-left font-mono text-[10px] ${
+                          selectedFile === path
+                            ? "bg-[#72f5d1]/10 text-[#72f5d1]"
+                            : "text-slate-400 hover:bg-white/5"
+                        }`}
+                      >
+                        {path}
+                      </button>
+                    ))
+                  )}
+                </aside>
+                <div className="flex min-w-0 flex-col">
+                  {selectedFile ? (
+                    <>
+                      <div className="flex items-center justify-between border-b border-white/10 px-4 py-2">
+                        <span className="truncate text-xs text-slate-300">{selectedFile}</span>
+                        <button
+                          onClick={() => void saveFile()}
+                          disabled={fileBusy}
+                          className="rounded-md bg-[#72f5d1] px-3 py-1.5 text-[10px] font-bold text-[#07110f] disabled:opacity-50"
+                        >
+                          Save
+                        </button>
+                      </div>
+                      <textarea
+                        value={fileContent}
+                        onChange={(event) => setFileContent(event.target.value)}
+                        spellCheck={false}
+                        className="min-h-[420px] flex-1 resize-none bg-[#080d12] p-4 font-mono text-xs leading-relaxed text-slate-200 outline-none"
+                      />
+                      {fileBusy && <p className="px-4 py-2 text-[10px] text-slate-500">Working…</p>}
+                    </>
+                  ) : (
+                    <p className="p-6 text-xs text-slate-500">Select a file to view or edit it.</p>
+                  )}
+                </div>
+              </div>
+            )}
+          </section>
+        </div>
+      )}
 
       {showImport && (
         <div

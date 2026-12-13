@@ -58,13 +58,15 @@ const status = [
   { label: "Public repository import", state: "Available", tone: "ok" },
   { label: "Isolated Node.js previews", state: "Available", tone: "ok" },
   { label: "Preview stop, delete and sync", state: "Available", tone: "ok" },
+  { label: "Sandbox terminal", state: "Available", tone: "ok" },
+  { label: "Text file browser and editor", state: "Available", tone: "ok" },
   { label: "Private repositories", state: "Planned", tone: "wait" },
 ];
 
 const faq = [
   {
     q: "Can I preview any GitHub repository?",
-    a: "Public repositories with a Node.js package.json and a dev or start script. The runtime uses npm and expects the preview server on port 3000.",
+    a: "Public repositories with a Node.js package.json and a dev or start script. The runtime uses npm and expects the preview server on port 3000. Sandbox commands have a 30-second limit, and the text editor supports files up to 200 KB.",
   },
   {
     q: "Are private repositories supported?",
@@ -76,7 +78,7 @@ const faq = [
   },
   {
     q: "What is not implemented yet?",
-    a: "Private repositories, terminal streaming, file editing, screenshot capture, and production deployment. The help center and the repository README list the current status.",
+    a: "Private repositories, interactive terminal streaming, screenshot capture, and production deployment. The terminal is request/response, and the file editor supports text files up to 200 KB.",
   },
 ];
 
@@ -128,8 +130,9 @@ export default function HelpPage() {
             How can we help?
           </h1>
           <p className="mt-4 text-[13.5px] leading-7 text-slate-400">
-            Public GitHub import, isolated Node.js previews, preview stop/delete, and safe fast-forward upstream
-            sync are implemented. Check what is available today, report an issue, or read the source code.
+            Public GitHub import, isolated Node.js previews, preview stop/delete, safe fast-forward upstream
+            sync, sandbox commands, and text file editing are available. Check what is available today, report an
+            issue, or read the source code.
           </p>
         </div>
 
