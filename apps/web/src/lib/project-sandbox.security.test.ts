@@ -42,6 +42,7 @@ describe.skipIf(process.platform !== "linux")("sandbox symlink-safe file operati
 
     expect(run("write", "nested/file.txt", "updated").status).toBe(0);
     expect(readFileSync(join(root, "nested", "file.txt"), "utf8")).toBe("updated");
+    expect(run("create", "nested/walk.txt", "walk").status).toBe(0);
     expect(run("delete", "nested/file.txt").status).toBe(0);
 
     const directEntries = run("list", ".");
@@ -51,7 +52,7 @@ describe.skipIf(process.platform !== "linux")("sandbox symlink-safe file operati
     ]));
     const walkedFiles = run("walk", ".");
     expect(walkedFiles.status).toBe(0);
-    expect(JSON.parse(walkedFiles.stdout)).toEqual(expect.arrayContaining(["nested/file.txt"]));
+    expect(JSON.parse(walkedFiles.stdout)).toEqual(expect.arrayContaining(["nested/walk.txt"]));
 
     symlinkSync(outside, join(root, "linked-dir"), "dir");
     expect(run("write", "linked-dir/stolen.txt", "attack").status).not.toBe(0);
