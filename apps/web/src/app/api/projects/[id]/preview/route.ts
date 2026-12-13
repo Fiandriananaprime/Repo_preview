@@ -32,7 +32,7 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
   const { data: auth, error: authError } = await supabase.auth.getClaims();
   const userId = auth?.claims?.sub;
   if (authError || typeof userId !== "string") return NextResponse.json({ error: "Authentication required." }, { status: 401 });
-  if (!(await allowRequest(supabase, "preview", 5, 60_000))) {
+  if (!(await allowRequest(userId, "preview", 5, 60_000))) {
     return NextResponse.json({ error: "Too many preview start attempts. Wait a minute and try again." }, { status: 429 });
   }
 
