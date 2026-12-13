@@ -70,7 +70,10 @@ export function AuthForm({ mode }: { mode: Mode }) {
     const supabase = createClient();
     const { error: authError } = await supabase.auth.signInWithOAuth({
       provider,
-      options: { redirectTo: `${window.location.origin}/auth/callback?next=/dashboard` },
+      options: {
+        redirectTo: `${window.location.origin}/auth/callback?next=/dashboard`,
+        ...(provider === "github" ? { scopes: "read:user user:email read:org" } : {}),
+      },
     });
     if (authError) {
       setLoading(false);
