@@ -58,11 +58,13 @@ export function ProjectConsole({ project, initialSession }: { project: Project; 
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [screenshot, setScreenshot] = useState(false);\n  const [screenshotVersion, setScreenshotVersion] = useState(0);
+  const [screenshot, setScreenshot] = useState(false);
+  const [screenshotVersion, setScreenshotVersion] = useState(0);
   const [logText, setLogText] = useState("");
   const [fileList, setFileList] = useState<string[]>([]);
   const [selectedFile, setSelectedFile] = useState("");
-  const [fileContent, setFileContent] = useState("");\n  const [fileQuery, setFileQuery] = useState("");
+  const [fileContent, setFileContent] = useState("");
+  const [fileQuery, setFileQuery] = useState("");
   const [newFilePath, setNewFilePath] = useState("");
   const [envList, setEnvList] = useState<EnvVariable[]>([]);
   const [envName, setEnvName] = useState("");
@@ -75,7 +77,11 @@ export function ProjectConsole({ project, initialSession }: { project: Project; 
   const terminalRef = useRef<Terminal | null>(null);
   const socketRef = useRef<WebSocket | null>(null);
 
-  const running = session?.status === "running" && Boolean(session.preview_url);\n  const visibleFiles = fileList.filter((path) => path.toLowerCase().includes(fileQuery.toLowerCase()));\n  const editorExtensions = selectedFile.endsWith(".json") ? [json()]\n    : /\\.(tsx?|jsx?)$/.test(selectedFile) ? [javascript({ jsx: true, typescript: /\\.tsx?$/.test(selectedFile) })]\n    : /\\.html?$/.test(selectedFile) ? [html()]\n    : /\\.css$/.test(selectedFile) ? [css()]\n    : /\\.md$/.test(selectedFile) ? [markdown()]\n    : /\\.py$/.test(selectedFile) ? [python()] : [];
+  const running = session?.status === "running" && Boolean(session.preview_url);
+  const visibleFiles = fileList.filter((path) => path.toLowerCase().includes(fileQuery.toLowerCase()));
+  const editorExtensions = selectedFile.endsWith(".json") ? [json()]
+    : /\\.(tsx?|jsx?)$/.test(selectedFile) ? [javascript({ jsx: true, typescript: /\\.tsx?$/.test(selectedFile) })]
+    : /\\.html?$/.test(selectedFile) ? [html()]\n    : /\\.css$/.test(selectedFile) ? [css()]\n    : /\\.md$/.test(selectedFile) ? [markdown()]\n    : /\\.py$/.test(selectedFile) ? [python()] : [];
 
   const request = useCallback(async (url: string, init?: RequestInit) => {
     const response = await fetch(url, { cache: "no-store", ...init });
@@ -107,7 +113,9 @@ export function ProjectConsole({ project, initialSession }: { project: Project; 
     if (!running) return;
     try {
       setScreenshot(true);
-      await request(`/api/projects/${project.id}/screenshot`, { method: "POST" });
+      const data = await request(`/api/projects/${project.id}/screenshot`, { method: "POST" });
+      setScreenshotVersion((version) => version + 1);
+      if (data.expiresAt) setSession((current) => current ? { ...current, expires_at: data.expiresAt } : current);
       setNotice("Screenshot captured.");
     } catch (cause) {
       if (!quiet) setError(cause instanceof Error ? cause.message : "Screenshot capture failed.");
@@ -534,11 +542,6 @@ export function ProjectConsole({ project, initialSession }: { project: Project; 
       setError(cause instanceof Error ? cause.message : "Could not delete project.");
       setBusy("");
     }
-  }
-
-  async function restart() {
-    await stopPreview();
-    await startPreview();
   }
 
   return (
