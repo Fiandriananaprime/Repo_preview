@@ -4,6 +4,7 @@ import { Sandbox } from "@vercel/sandbox";
 import { decryptEnvironmentRows, decryptEnvironmentValue, encryptEnvironmentValue } from "@/lib/env-secrets";
 import { detectRuntime } from "@/lib/runtime";
 import { getOwnedProject } from "@/lib/project-sandbox";
+import { recordPreviewUsage, writeProjectNotification } from "@/lib/project-telemetry";
 import { allowRequest } from "@/lib/request-guard";
 import {
   PREVIEW_IDLE_TIMEOUT_MS,
@@ -39,7 +40,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
 
   const { data: preview, error: previewError } = await access.supabase
     .from("project_previews")
-    .select("id,sandbox_name,status,preview_url,preview_port,expires_at,terminal_token_encrypted")
+    .select("id,sandbox_name,status,preview_url,preview_port,expires_at,terminal_token_encrypted,source_ref")
     .eq("project_id", id)
     .eq("id", previewId)
     .single();
@@ -172,6 +173,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       terminal_token_encrypted: encryptedToken,
     }).eq("id", previewId).eq("project_id", id);
     if (updateError) throw new Error("Preview processes started but database status could not be updated.");
+    await writeProjectNotification(access.supabase, { ownerId: access.userId, projectId: id, previewId, type: "preview_started", title: "Branch preview restarted", message: `Branch preview ${preview.source_ref ?? previewId} is running again.` });
+    await recordPreviewUsage(access.supabase, { ownerId: access.userId, projectId: id, previewId, kind: "branch", event: "started" });
 
     return NextResponse.json({
       restarted: true,
@@ -182,6 +185,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   } catch (error) {
     await sandbox?.update({ networkPolicy: "deny-all" }).catch(() => undefined);
     const message = error instanceof Error ? error.message : "Could not restart this branch preview.";
+    await writeProjectNotification(access.supabase, { ownerId: access.userId, projectId: id, previewId, type: "preview_failed", title: "Branch preview restart failed", message });
+    await recordPreviewUsage(access.supabase, { ownerId: access.userId, projectId: id, previewId, kind: "branch", event: "failed" });
     return NextResponse.json({ error: message.slice(0, 1_500) }, { status: 502 });
   }
 }
