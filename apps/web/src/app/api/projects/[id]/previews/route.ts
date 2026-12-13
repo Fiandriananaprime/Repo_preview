@@ -4,7 +4,7 @@ import { readBoundedJson } from "@/lib/read-bounded-json";
 import { Sandbox } from "@vercel/sandbox";
 import { getOwnedProject } from "@/lib/project-sandbox";
 import { getGithubInstallationToken } from "@/lib/github-app";
-import { decryptEnvironmentRows, encryptEnvironmentValue } from "@/lib/env-secrets";
+import { encryptEnvironmentValue } from "@/lib/env-secrets";
 import { detectRuntime } from "@/lib/runtime";
 import { allowRequest } from "@/lib/request-guard";
 import { reservePreviewSlot, releasePreviewSlot } from "@/lib/preview-reservations";
@@ -140,14 +140,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     if (pull.state !== "open") return NextResponse.json({ error: "Only open pull requests can be previewed." }, { status: 409 });
   }
 
-  const { data: envRows, error: envError } = await access.supabase
-    .from("project_environment_variables")
-    .select("name,encrypted_value")
-    .eq("project_id", id);
-  if (envError) return NextResponse.json({ error: "Could not load project environment variables." }, { status: 500 });
-  let projectEnv: Record<string, string>;
-  try { projectEnv = decryptEnvironmentRows(envRows ?? []); }
-  catch { return NextResponse.json({ error: "Could not decrypt project environment variables. Verify ENV_ENCRYPTION_KEY." }, { status: 503 }); }
+  // Branches and pull requests are untrusted code. Never expose project secrets to them.
 
   const previewId = randomUUID();
   const previewKeyName = previewSandboxName(id, previewKey);
@@ -285,7 +278,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       cmd: "bash",
       args: ["-lc", `mkdir -p /tmp && nohup ${launchCommand} > /tmp/repo-preview-preview.log 2>&1 < /dev/null & echo $! > /tmp/repo-preview-preview.pid`],
       cwd: directory,
-      env: { ...projectEnv, HOST: "0.0.0.0", HOSTNAME: "0.0.0.0", PORT: String(previewPort), ...(runtime.kind === "python" ? { PYTHONPATH: directory } : {}) },
+      env: { HOST: "0.0.0.0", HOSTNAME: "0.0.0.0", PORT: String(previewPort), ...(runtime.kind === "python" ? { PYTHONPATH: directory } : {}) },
       detached: true,
       timeoutMs: 10_000,
     });
