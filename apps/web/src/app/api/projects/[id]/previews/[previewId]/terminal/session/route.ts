@@ -25,10 +25,9 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
     const resumed = await sandbox.runCommand({ cmd: "true", args: [], timeoutMs: 5_000 });
     if (resumed.exitCode !== 0) return NextResponse.json({ error: "Could not resume branch Sandbox. Restart the preview first." }, { status: 502 });
     await sandbox.extendTimeout(SANDBOX_TIMEOUT_MS);
-    const ticketResponse = await fetch(sandbox.domain(TERMINAL_PORT), {
+    const ticketResponse = await fetch(new URL("/session-ticket", sandbox.domain(TERMINAL_PORT)), {
       method: "POST",
-      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "issue-ticket" }),
+      headers: { Authorization: `Bearer ${token}` },
       cache: "no-store",
       signal: AbortSignal.timeout(5_000),
     });
