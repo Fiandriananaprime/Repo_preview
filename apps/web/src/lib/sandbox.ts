@@ -2,7 +2,7 @@ import { Sandbox } from "@vercel/sandbox";
 
 export const SANDBOX_CWD = "/vercel/sandbox";
 export const PREVIEW_PORT = 3000;
-export const PREVIEW_PORTS = [3000, 4173, 4200, 4321, 5000, 5173, 8000, 8080];
+export const PREVIEW_PORTS = [3000, 4173, 4200, 4321, 5000, 5173, 8000, 8080, 8787];
 export const SANDBOX_TIMEOUT_MS = 30 * 60 * 1000;
 export const PREVIEW_IDLE_TIMEOUT_MS = 20 * 60 * 1000;
 
