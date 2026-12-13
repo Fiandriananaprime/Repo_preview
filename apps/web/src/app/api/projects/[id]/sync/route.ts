@@ -23,7 +23,7 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
   const cwd = `${SANDBOX_CWD}/${project.repository_name}`;
   let gitEnvironment: Record<string, string> = { GIT_TERMINAL_PROMPT: "0" };
   if (project.is_private) {
-    const installation = await getGithubInstallationToken(supabase, userId);
+    const installation = await getGithubInstallationToken(userId);
     if (!installation?.token) return NextResponse.json({ error: "Reconnect the GitHub App to sync this private repository." }, { status: 403 });
     const basic = Buffer.from(`x-access-token:${installation.token}`).toString("base64");
     gitEnvironment = {
