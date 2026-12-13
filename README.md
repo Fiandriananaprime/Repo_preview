@@ -11,9 +11,11 @@ A workspace for importing GitHub repositories, running isolated previews, and ma
 
 ## Local development
 
-Requirements: Node.js 22+ and pnpm 10+.
+Requirements: Node.js 22 LTS and pnpm 9.15.9.
 
 ```bash
+corepack enable
+corepack prepare pnpm@9.15.9 --activate
 pnpm install
 pnpm --filter @repo-preview/web dev
 pnpm --filter @repo-preview/api dev
