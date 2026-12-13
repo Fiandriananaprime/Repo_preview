@@ -100,6 +100,28 @@ describe("detectPythonRuntime", () => {
     expect(result?.installArgs.join(" ")).toContain(".");
   });
 
+  it("installs FastAPI dependencies declared by Poetry without requirements.txt", () => {
+    const result = detectPythonRuntime(
+      "",
+      '[tool.poetry.dependencies]\\npython = "^3.12"\\nfastapi = "^0.115"',
+      ["pyproject.toml", "main.py"],
+    );
+    expect(result?.framework).toBe("fastapi");
+    expect(result?.installArgs.join(" ")).toContain("pip install");
+    expect(result?.installArgs.join(" ")).toContain("fastapi uvicorn");
+  });
+
+  it("installs Django when manage.py exists but requirements omit Django", () => {
+    const result = detectPythonRuntime(
+      "requests>=2.0",
+      "",
+      ["requirements.txt", "manage.py"],
+    );
+    expect(result?.framework).toBe("django");
+    expect(result?.installArgs.join(" ")).toContain("pip install");
+    expect(result?.installArgs.join(" ")).toContain("django");
+  });
+
   it("detects Django from manage.py and requirements.txt", () => {
     const result = detectPythonRuntime(
       "Django>=5.0",
