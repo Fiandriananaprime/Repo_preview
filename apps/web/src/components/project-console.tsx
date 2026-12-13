@@ -1,0 +1,536 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import {
+  ArrowLeft, Camera, Check, ChevronDown, ChevronRight, ExternalLink, FileCode2,
+  FilePlus2, Folder, Github, HardDriveUpload, History, LoaderCircle, Play,
+  RefreshCw, Save, Settings2, Square, TerminalSquare, Trash2, X,
+} from "lucide-react";
+import type { FitAddon } from "@xterm/addon-fit";
+import type { Terminal } from "@xterm/xterm";
+
+type Project = {
+  id: string;
+  name: string;
+  repository_url: string;
+  repository_owner: string;
+  repository_name: string;
+  default_branch: string;
+};
+
+type Session = {
+  status: string;
+  preview_url: string | null;
+  preview_port: number | null;
+  expires_at: string | null;
+} | null;
+
+type Version = { sha: string; createdAt: string; message: string };
+type EnvVariable = { name: string; updated_at: string };
+
+const tabs = [
+  { id: "preview", label: "Preview", icon: ExternalLink },
+  { id: "terminal", label: "Terminal", icon: TerminalSquare },
+  { id: "files", label: "Files", icon: FileCode2 },
+  { id: "logs", label: "Logs", icon: History },
+  { id: "environment", label: "Environment", icon: Settings2 },
+  { id: "history", label: "History", icon: History },
+  { id: "settings", label: "Settings", icon: Settings2 },
+] as const;
+
+type Tab = (typeof tabs)[number]["id"];
+
+export function ProjectConsole({ project, initialSession }: { project: Project; initialSession: Session }) {
+  const [tab, setTab] = useState<Tab>("preview");
+  const [session, setSession] = useState<Session>(initialSession);
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [screenshot, setScreenshot] = useState(false);
+  const [logText, setLogText] = useState("");
+  const [fileList, setFileList] = useState<string[]>([]);
+  const [selectedFile, setSelectedFile] = useState("");
+  const [fileContent, setFileContent] = useState("");
+  const [newFilePath, setNewFilePath] = useState("");
+  const [envList, setEnvList] = useState<EnvVariable[]>([]);
+  const [envName, setEnvName] = useState("");
+  const [envValue, setEnvValue] = useState("");
+  const [versions, setVersions] = useState<Version[]>([]);
+  const terminalHost = useRef<HTMLDivElement>(null);
+  const terminalRef = useRef<Terminal | null>(null);
+  const socketRef = useRef<WebSocket | null>(null);
+
+  const running = session?.status === "running" && Boolean(session.preview_url);
+
+  const request = useCallback(async (url: string, init?: RequestInit) => {
+    const response = await fetch(url, { cache: "no-store", ...init });
+    const data = response.headers.get("content-type")?.includes("application/json")
+      ? await response.json()
+      : null;
+    if (!response.ok) throw new Error(data?.error || `Request failed (${response.status}).`);
+    return data;
+  }, []);
+
+  const refreshProject = useCallback(async () => {
+    const data = await request("/api/projects");
+    const current = data.projects?.find((item: {
+      id: string;
+      sandbox_sessions?: { status: string; preview_url: string | null; preview_port?: number | null; expires_at?: string | null }[];
+    }) => item.id === project.id);
+    if (current) {
+      const next = current.sandbox_sessions?.[0];
+      setSession(next ? {
+        status: next.status,
+        preview_url: next.preview_url,
+        preview_port: next.preview_port ?? null,
+        expires_at: next.expires_at ?? null,
+      } : null);
+    }
+  }, [project.id, request]);
+
+  const captureScreenshot = useCallback(async (quiet = false) => {
+    if (!running) return;
+    try {
+      setScreenshot(true);
+      await request(`/api/projects/${project.id}/screenshot`, { method: "POST" });
+      setNotice("Screenshot captured.");
+    } catch (cause) {
+      if (!quiet) setError(cause instanceof Error ? cause.message : "Screenshot capture failed.");
+    } finally {
+      setScreenshot(false);
+    }
+  }, [project.id, request, running]);
+
+  const startPreview = useCallback(async () => {
+    setBusy("preview");
+    setError("");
+    try {
+      const data = await request(`/api/projects/${project.id}/preview`, { method: "POST" });
+      setSession({
+        status: data.status,
+        preview_url: data.previewUrl,
+        preview_port: data.port,
+        expires_at: data.expiresAt,
+      });
+      setNotice(`Preview running · ${data.framework} · ${data.packageManager} · port ${data.port}`);
+      window.setTimeout(() => {
+        void request(`/api/projects/${project.id}/screenshot`, { method: "POST" }).catch(() => undefined);
+      }, 5_000);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not start preview.");
+    } finally {
+      setBusy("");
+    }
+  }, [project.id, request]);
+
+  const stopPreview = useCallback(async () => {
+    setBusy("stop");
+    setError("");
+    try {
+      await request(`/api/projects/${project.id}/stop`, { method: "POST" });
+      setSession({ status: "stopped", preview_url: null, preview_port: null, expires_at: null });
+      setNotice("Preview stopped.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not stop preview.");
+    } finally {
+      setBusy("");
+    }
+  }, [project.id, request]);
+
+  useEffect(() => {
+    if (!running) return;
+    const timer = window.setInterval(() => {
+      void captureScreenshot(true);
+    }, 5 * 60 * 1000);
+    return () => window.clearInterval(timer);
+  }, [captureScreenshot, running]);
+
+  useEffect(() => {
+    if (tab !== "logs") return;
+    let active = true;
+    const fetchLogs = async () => {
+      try {
+        const data = await request(`/api/projects/${project.id}/logs`);
+        if (active) setLogText(data.logs || "");
+      } catch (cause) {
+        if (active) setError(cause instanceof Error ? cause.message : "Could not fetch logs.");
+      }
+    };
+    void fetchLogs();
+    const timer = window.setInterval(() => void fetchLogs(), 3_000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [project.id, request, tab]);
+
+  useEffect(() => {
+    if (tab !== "files") return;
+    void request(`/api/projects/${project.id}/files`)
+      .then((data) => setFileList(data.files || []))
+      .catch((cause) => setError(cause instanceof Error ? cause.message : "Could not list files."));
+  }, [project.id, request, tab]);
+
+  useEffect(() => {
+    if (tab !== "environment") return;
+    void request(`/api/projects/${project.id}/env`)
+      .then((data) => setEnvList(data.variables || []))
+      .catch((cause) => setError(cause instanceof Error ? cause.message : "Could not load variables."));
+  }, [project.id, request, tab]);
+
+  const loadVersions = useCallback(async () => {
+    const data = await request(`/api/projects/${project.id}/versions`);
+    setVersions(data.versions || []);
+  }, [project.id, request]);
+
+  useEffect(() => {
+    if (tab === "history") void loadVersions().catch((cause) => setError(cause instanceof Error ? cause.message : "Could not load history."));
+  }, [loadVersions, tab]);
+
+  useEffect(() => {
+    if (tab !== "terminal" || !terminalHost.current) return;
+    let disposed = false;
+    let terminal: Terminal | undefined;
+    let fit: FitAddon | undefined;
+    let socket: WebSocket | undefined;
+
+    async function connect() {
+      try {
+        const [xtermModule, fitModule, sessionData] = await Promise.all([
+          import("@xterm/xterm"),
+          import("@xterm/addon-fit"),
+          request(`/api/projects/${project.id}/terminal/session`, { method: "POST" }),
+        ]);
+        if (disposed || !terminalHost.current) return;
+        terminal = new xtermModule.Terminal({
+          cursorBlink: true,
+          convertEol: true,
+          fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
+          fontSize: 12,
+          theme: { background: "#080d12", foreground: "#d7e2ea", cursor: "#72f5d1" },
+        });
+        fit = new fitModule.FitAddon();
+        terminal.loadAddon(fit);
+        terminal.open(terminalHost.current);
+        fit.fit();
+        terminalRef.current = terminal;
+        terminal.writeln("Repo Preview interactive terminal");
+        terminal.writeln("Commands run inside this project's isolated Sandbox.\r\n");
+        socket = new WebSocket(sessionData.url);
+        socketRef.current = socket;
+        socket.onopen = () => terminal?.writeln("\r\n[connected]\r\n");
+        socket.onmessage = (event) => terminal?.write(typeof event.data === "string" ? event.data : new Uint8Array(event.data));
+        socket.onerror = () => terminal?.writeln("\r\n[terminal connection error]\r\n");
+        socket.onclose = () => terminal?.writeln("\r\n[terminal disconnected]\r\n");
+        terminal.onData((data) => {
+          if (socket?.readyState === WebSocket.OPEN) socket.send(data);
+        });
+        window.addEventListener("resize", resize);
+      } catch (cause) {
+        if (!disposed) setError(cause instanceof Error ? cause.message : "Could not open interactive terminal.");
+      }
+    }
+    function resize() { fit?.fit(); }
+    void connect();
+
+    return () => {
+      disposed = true;
+      window.removeEventListener("resize", resize);
+      socket?.close();
+      terminal?.dispose();
+      socketRef.current = null;
+      terminalRef.current = null;
+    };
+  }, [project.id, request, tab]);
+
+  async function openFile(path: string) {
+    setBusy("file");
+    setError("");
+    try {
+      const data = await request(`/api/projects/${project.id}/files?path=${encodeURIComponent(path)}`);
+      setSelectedFile(path);
+      setFileContent(data.content);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not open file.");
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function saveFile() {
+    setBusy("file");
+    setError("");
+    try {
+      await request(`/api/projects/${project.id}/files`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ path: selectedFile, content: fileContent }),
+      });
+      setNotice(`Saved ${selectedFile}.`);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not save file.");
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function createFile() {
+    if (!newFilePath.trim()) return;
+    setBusy("file");
+    try {
+      await request(`/api/projects/${project.id}/files`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ path: newFilePath, content: "" }),
+      });
+      setFileList((files) => [...files, newFilePath].sort());
+      setNewFilePath("");
+      setNotice("File created.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not create file.");
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function uploadFile(file?: File) {
+    if (!file) return;
+    if (file.size > 1024 * 1024) {
+      setError("The upload limit is 1 MB.");
+      return;
+    }
+    setBusy("upload");
+    try {
+      const contentBase64 = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error("Could not read the selected file."));
+        reader.onload = () => resolve(String(reader.result).split(",")[1] || "");
+        reader.readAsDataURL(file);
+      });
+      await request(`/api/projects/${project.id}/files/upload`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ path: file.name, contentBase64 }),
+      });
+      setFileList((files) => [...new Set([...files, file.name])].sort());
+      setNotice(`Uploaded ${file.name}.`);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Upload failed.");
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function saveEnvironmentVariable() {
+    if (!envName.trim() || !envValue) return;
+    setBusy("env");
+    try {
+      await request(`/api/projects/${project.id}/env`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ variables: { [envName]: envValue } }),
+      });
+      setEnvList((current) => [...current.filter((item) => item.name !== envName), { name: envName, updated_at: new Date().toISOString() }].sort((a, b) => a.name.localeCompare(b.name)));
+      setEnvName("");
+      setEnvValue("");
+      setNotice("Environment variable saved encrypted.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not save variable.");
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function deleteEnvironmentVariable(name: string) {
+    if (!window.confirm(`Delete ${name}?`)) return;
+    try {
+      await request(`/api/projects/${project.id}/env?name=${encodeURIComponent(name)}`, { method: "DELETE" });
+      setEnvList((current) => current.filter((item) => item.name !== name));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not delete variable.");
+    }
+  }
+
+  async function saveVersion() {
+    setBusy("history");
+    try {
+      const data = await request(`/api/projects/${project.id}/versions`, { method: "POST" });
+      setNotice(`Saved version ${String(data.sha).slice(0, 7)}.`);
+      await loadVersions();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not save version.");
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function restoreVersion(sha: string) {
+    if (!window.confirm("Restore this version? A recovery branch will be created first.")) return;
+    setBusy("history");
+    try {
+      const data = await request(`/api/projects/${project.id}/versions/restore`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sha }),
+      });
+      setNotice(`Version restored. Recovery branch: ${data.recoveryBranch}`);
+      await loadVersions();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not restore version.");
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function clearLogs() {
+    try {
+      await request(`/api/projects/${project.id}/logs`, { method: "DELETE" });
+      setLogText("");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not clear logs.");
+    }
+  }
+
+  async function deleteProject() {
+    if (!window.confirm("Permanently delete this project and its Sandbox?")) return;
+    setBusy("delete");
+    try {
+      await request(`/api/projects/${project.id}`, { method: "DELETE" });
+      window.location.assign("/dashboard");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not delete project.");
+      setBusy("");
+    }
+  }
+
+  async function restart() {
+    await stopPreview();
+    await startPreview();
+  }
+
+  return (
+    <main className="min-h-screen bg-[#05080c] text-slate-200">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.07] px-5 py-4 md:px-8">
+        <div className="flex min-w-0 items-center gap-3">
+          <Link href="/dashboard" aria-label="Back to projects" className="rounded-lg border border-white/10 p-2 text-slate-400 hover:text-white">
+            <ArrowLeft size={15} />
+          </Link>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 text-xs text-slate-500"><Github size={12} /> {project.repository_owner}/{project.repository_name}</div>
+            <h1 className="truncate text-lg font-semibold text-white">{project.name}</h1>
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <a href={project.repository_url} target="_blank" rel="noreferrer" className="hidden items-center gap-1.5 rounded-lg border border-white/10 px-3 py-2 text-xs text-slate-300 hover:bg-white/5 sm:flex">
+            Source <ExternalLink size={12} />
+          </a>
+          {running ? (
+            <>
+              <button onClick={() => void restart()} disabled={Boolean(busy)} className="rounded-lg border border-white/10 px-3 py-2 text-xs hover:bg-white/5 disabled:opacity-40"><RefreshCw size={13} className="mr-1 inline" /> Restart</button>
+              <button onClick={() => void stopPreview()} disabled={Boolean(busy)} className="rounded-lg border border-white/10 px-3 py-2 text-xs hover:bg-white/5 disabled:opacity-40"><Square size={12} className="mr-1 inline" /> Stop</button>
+            </>
+          ) : (
+            <button onClick={() => void startPreview()} disabled={Boolean(busy)} className="rounded-lg bg-[#72f5d1] px-3 py-2 text-xs font-semibold text-[#04100d] disabled:opacity-40"><Play size={12} className="mr-1 inline" /> {busy === "preview" ? "Starting…" : "Start preview"}</button>
+          )}
+        </div>
+      </header>
+
+      <div className="mx-auto max-w-[1500px] px-4 py-5 md:px-8">
+        {error && <div role="alert" className="mb-3 flex items-start justify-between rounded-lg border border-rose-400/20 bg-rose-400/[0.06] p-3 text-xs text-rose-200">{error}<button onClick={() => setError("")} aria-label="Dismiss"><X size={14}/></button></div>}
+        {notice && <div role="status" className="mb-3 flex items-start justify-between rounded-lg border border-[#72f5d1]/20 bg-[#72f5d1]/[0.06] p-3 text-xs text-[#a6f7e2]">{notice}<button onClick={() => setNotice("")} aria-label="Dismiss"><X size={14}/></button></div>}
+
+        <nav className="mb-4 flex gap-1 overflow-x-auto rounded-xl border border-white/[0.07] bg-[#0a1017] p-1.5">
+          {tabs.map((item) => (
+            <button key={item.id} onClick={() => setTab(item.id)} className={`inline-flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-xs transition ${tab === item.id ? "bg-[#72f5d1]/10 text-[#72f5d1]" : "text-slate-400 hover:bg-white/5 hover:text-white"}`}>
+              <item.icon size={13}/>{item.label}
+            </button>
+          ))}
+        </nav>
+
+        {tab === "preview" && (
+          <section className="overflow-hidden rounded-xl border border-white/[0.08] bg-[#0a1017]">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.07] px-4 py-3">
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-medium text-white">Live preview</p>
+                <p className="truncate text-[10px] text-slate-500">{session?.preview_url || "Start the preview to open your application."}</p>
+              </div>
+              <div className="flex gap-2">
+                <button onClick={() => void captureScreenshot()} disabled={!running || screenshot} className="rounded-lg border border-white/10 px-3 py-2 text-[11px] disabled:opacity-40"><Camera size={12} className="mr-1 inline"/>{screenshot ? "Capturing…" : "Capture screenshot"}</button>
+                <button onClick={() => void refreshProject()} className="rounded-lg border border-white/10 px-3 py-2 text-[11px]"><RefreshCw size={12}/></button>
+                {session?.preview_url && <a href={session.preview_url} target="_blank" rel="noreferrer" className="rounded-lg border border-white/10 px-3 py-2 text-[11px]"><ExternalLink size={12}/></a>}
+              </div>
+            </div>
+            {running && session?.preview_url ? (
+              <iframe title={`${project.name} preview`} src={session.preview_url} className="h-[min(72vh,850px)] w-full bg-white" sandbox="allow-forms allow-modals allow-popups allow-scripts allow-same-origin" />
+            ) : (
+              <div className="grid min-h-[460px] place-items-center text-center">
+                <div><Play size={24} className="mx-auto text-[#72f5d1]"/><p className="mt-3 text-sm text-white">Preview is stopped</p><p className="mt-1 text-xs text-slate-500">Start it to view your application here.</p></div>
+              </div>
+            )}
+            <div className="border-t border-white/[0.07] p-4">
+              <p className="mb-2 text-[10px] font-medium uppercase tracking-wider text-slate-500">Latest screenshot</p>
+              <img src={`/api/projects/${project.id}/screenshot?updated=${encodeURIComponent(session?.expires_at || "none")}`} alt="Latest preview screenshot" className="max-h-[420px] max-w-full rounded-lg border border-white/10 object-contain" onError={(event) => { event.currentTarget.style.display = "none"; }} />
+            </div>
+          </section>
+        )}
+
+        {tab === "terminal" && (
+          <section className="overflow-hidden rounded-xl border border-white/[0.08] bg-[#080d12]">
+            <div className="flex items-center justify-between border-b border-white/[0.07] px-4 py-3"><div><p className="text-xs font-medium text-white">Interactive shell</p><p className="text-[10px] text-slate-500">PTY inside the project Sandbox</p></div><span className={`rounded-full px-2 py-1 text-[10px] ${running ? "bg-[#72f5d1]/10 text-[#72f5d1]" : "bg-white/5 text-slate-500"}`}>{running ? "Sandbox running" : "Start preview first"}</span></div>
+            <div ref={terminalHost} className="h-[65vh] min-h-[360px] p-3" />
+          </section>
+        )}
+
+        {tab === "files" && (
+          <section className="grid min-h-[65vh] overflow-hidden rounded-xl border border-white/[0.08] bg-[#0a1017] lg:grid-cols-[280px_1fr]">
+            <aside className="border-b border-white/[0.08] p-3 lg:border-b-0 lg:border-r">
+              <div className="mb-3 flex items-center justify-between"><p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Project files</p><button onClick={() => void request(`/api/projects/${project.id}/files`).then((data)=>setFileList(data.files||[])).catch(()=>undefined)} aria-label="Refresh files"><RefreshCw size={12}/></button></div>
+              <div className="mb-3 flex gap-1">
+                <input value={newFilePath} onChange={(event)=>setNewFilePath(event.target.value)} placeholder="folder/new-file.txt" className="min-w-0 flex-1 rounded-md border border-white/10 bg-[#060a0f] px-2 py-2 text-[10px] outline-none"/>
+                <button onClick={()=>void createFile()} className="rounded-md border border-white/10 px-2" aria-label="Create file"><FilePlus2 size={13}/></button>
+              </div>
+              <label className="mb-3 flex cursor-pointer items-center justify-center gap-2 rounded-md border border-dashed border-white/15 px-2 py-2 text-[10px] text-slate-400 hover:text-white"><HardDriveUpload size={12}/> Upload file (1 MB)<input type="file" className="hidden" onChange={(event)=>void uploadFile(event.target.files?.[0])}/></label>
+              <div className="max-h-[50vh] space-y-0.5 overflow-auto">{fileList.map((path)=><button key={path} onClick={()=>void openFile(path)} className={`flex w-full items-center gap-2 truncate rounded-md px-2 py-1.5 text-left font-mono text-[10px] ${selectedFile===path?"bg-[#72f5d1]/10 text-[#72f5d1]":"text-slate-400 hover:bg-white/5"}`}><FileCode2 size={11}/><span className="truncate">{path}</span></button>)}</div>
+            </aside>
+            <div className="flex min-h-[500px] min-w-0 flex-col">
+              {selectedFile ? <><div className="flex items-center justify-between border-b border-white/10 px-4 py-3"><span className="truncate text-xs text-slate-300">{selectedFile}</span><button onClick={()=>void saveFile()} disabled={Boolean(busy)} className="rounded-md bg-[#72f5d1] px-3 py-1.5 text-[10px] font-semibold text-[#04100d] disabled:opacity-40"><Save size={11} className="mr-1 inline"/> Save</button></div><textarea value={fileContent} onChange={(event)=>setFileContent(event.target.value)} spellCheck={false} className="min-h-[480px] flex-1 resize-none bg-[#080d12] p-4 font-mono text-xs leading-relaxed text-slate-200 outline-none"/></> : <div className="grid flex-1 place-items-center text-xs text-slate-500"><p><Folder size={18} className="mx-auto mb-2"/>Select a file to edit</p></div>}
+            </div>
+          </section>
+        )}
+
+        {tab === "logs" && (
+          <section className="overflow-hidden rounded-xl border border-white/[0.08] bg-[#080d12]">
+            <div className="flex items-center justify-between border-b border-white/[0.07] px-4 py-3"><div><p className="text-xs font-medium text-white">Preview logs</p><p className="text-[10px] text-slate-500">Refreshes every 3 seconds · last 500 lines</p></div><button onClick={()=>void clearLogs()} className="rounded-lg border border-white/10 px-3 py-2 text-[10px]"><Trash2 size={11} className="mr-1 inline"/> Clear</button></div>
+            <pre className="h-[65vh] min-h-[360px] overflow-auto whitespace-pre-wrap break-words p-4 font-mono text-[11px] leading-relaxed text-slate-300">{logText || "No preview logs yet."}</pre>
+          </section>
+        )}
+
+        {tab === "environment" && (
+          <section className="max-w-3xl rounded-xl border border-white/[0.08] bg-[#0a1017] p-5">
+            <h2 className="text-sm font-semibold text-white">Environment variables</h2><p className="mt-1 text-xs leading-relaxed text-slate-500">Values are encrypted with AES-256-GCM at rest and are never returned to the browser. Changes apply after a preview restart.</p>
+            <div className="mt-5 grid gap-2 sm:grid-cols-[1fr_1.5fr_auto]"><input value={envName} onChange={(event)=>setEnvName(event.target.value)} placeholder="API_BASE_URL" className="rounded-lg border border-white/10 bg-[#060a0f] px-3 py-2 text-xs outline-none"/><input value={envValue} onChange={(event)=>setEnvValue(event.target.value)} placeholder="Value (hidden while typing)" type="password" className="rounded-lg border border-white/10 bg-[#060a0f] px-3 py-2 text-xs outline-none"/><button onClick={()=>void saveEnvironmentVariable()} disabled={busy==="env"||!envName||!envValue} className="rounded-lg bg-[#72f5d1] px-4 py-2 text-xs font-semibold text-[#04100d] disabled:opacity-40">Save</button></div>
+            <div className="mt-5 divide-y divide-white/[0.07]">{envList.map((item)=><div key={item.name} className="flex items-center justify-between py-3"><div><p className="font-mono text-xs text-slate-200">{item.name}</p><p className="mt-1 text-[10px] text-slate-600">Encrypted · updated {new Date(item.updated_at).toLocaleString()}</p></div><button onClick={()=>void deleteEnvironmentVariable(item.name)} aria-label={`Delete ${item.name}`} className="rounded-md p-2 text-slate-500 hover:bg-rose-400/10 hover:text-rose-300"><Trash2 size={13}/></button></div>)}</div>
+          </section>
+        )}
+
+        {tab === "history" && (
+          <section className="max-w-4xl rounded-xl border border-white/[0.08] bg-[#0a1017] p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-sm font-semibold text-white">Version history</h2><p className="mt-1 text-xs text-slate-500">Local Git checkpoints in this Sandbox. Restore creates a recovery branch first.</p></div><button onClick={()=>void saveVersion()} disabled={Boolean(busy)} className="rounded-lg bg-[#72f5d1] px-3 py-2 text-xs font-semibold text-[#04100d] disabled:opacity-40"><Save size={12} className="mr-1 inline"/> Save current version</button></div>
+            <div className="mt-5 divide-y divide-white/[0.07]">{versions.map((version)=><div key={version.sha} className="flex flex-wrap items-center justify-between gap-3 py-3"><div className="min-w-0"><p className="truncate text-xs text-slate-200">{version.message}</p><p className="mt-1 font-mono text-[10px] text-slate-500">{version.sha.slice(0,12)} · {new Date(version.createdAt).toLocaleString()}</p></div><button onClick={()=>void restoreVersion(version.sha)} disabled={Boolean(busy)} className="rounded-lg border border-white/10 px-3 py-2 text-[10px] hover:bg-white/5 disabled:opacity-40">Restore</button></div>)}</div>
+          </section>
+        )}
+
+        {tab === "settings" && (
+          <section className="max-w-3xl rounded-xl border border-white/[0.08] bg-[#0a1017] p-5">
+            <h2 className="text-sm font-semibold text-white">Project settings</h2>
+            <div className="mt-4 grid gap-3 text-xs sm:grid-cols-2"><div className="rounded-lg border border-white/[0.07] p-3"><p className="text-slate-500">Repository</p><p className="mt-1 break-all text-slate-200">{project.repository_url}</p></div><div className="rounded-lg border border-white/[0.07] p-3"><p className="text-slate-500">Default branch</p><p className="mt-1 text-slate-200">{project.default_branch}</p></div><div className="rounded-lg border border-white/[0.07] p-3"><p className="text-slate-500">Preview status</p><p className="mt-1 text-slate-200">{session?.status || "not started"}</p></div><div className="rounded-lg border border-white/[0.07] p-3"><p className="text-slate-500">Preview expiry</p><p className="mt-1 text-slate-200">{session?.expires_at ? new Date(session.expires_at).toLocaleString() : "—"}</p></div></div>
+            <div className="mt-6 border-t border-white/[0.07] pt-5"><h3 className="text-xs font-semibold text-rose-300">Danger zone</h3><p className="mt-1 text-xs text-slate-500">Delete the project metadata and its isolated Sandbox permanently.</p><button onClick={()=>void deleteProject()} disabled={busy==="delete"} className="mt-3 rounded-lg border border-rose-400/30 px-3 py-2 text-xs text-rose-300 hover:bg-rose-400/10 disabled:opacity-40">{busy==="delete"?"Deleting…":"Delete project"}</button></div>
+          </section>
+        )}
+
+        <footer className="mt-8 flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-600"><span>Repo Preview · Isolated project console</span><Link href="/dashboard" className="hover:text-slate-300">Back to projects</Link></footer>
+      </div>
+    </main>
+  );
+}
