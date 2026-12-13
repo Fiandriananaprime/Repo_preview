@@ -31,7 +31,7 @@ Repo Preview is a cloud development workspace for importing public GitHub reposi
 - Terminal is not a persistent interactive PTY.
 - File editor does not support binary files.
 - Screenshot capture and production deployment are not implemented.
-- Full browser end-to-end tests and sandbox-backed tests require dedicated test adapters and credentials.
+- Fastify network-level end-to-end smoke tests are included. Full browser end-to-end tests and sandbox-backed tests require dedicated test adapters and credentials.
 
 ## Requirements
 
@@ -61,6 +61,7 @@ Sandbox lifecycle operations require the Vercel Sandbox environment and credenti
     pnpm typecheck
     pnpm test:unit
     pnpm test:integration
+    pnpm test:e2e
     pnpm test
     pnpm build
 
