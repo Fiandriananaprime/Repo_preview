@@ -203,10 +203,6 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
     if (sourceSize.exitCode !== 0 || !Number.isFinite(sourceSizeMb) || sourceSizeMb > sourceLimitMb) {
       throw new PreviewStartupError(`Repository exceeds the ${sourceLimitMb} MB source size limit.`, 413);
     }
-    const runtimeConfig = detectNodeRuntime(await manifestResult.stdout(), fileNames);
-    if (!runtimeConfig) {
-      throw new PreviewStartupError("No supported dev, preview, or start script was found in package.json.", 422);
-    }
 
     let install;
     await sandbox.update({ networkPolicy: repositoryNetworkPolicy });
