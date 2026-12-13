@@ -9,11 +9,13 @@ import { allowRequest } from "@/lib/request-guard";
 import { TERMINAL_PORT, TERMINAL_SERVER_SOURCE } from "@/lib/terminal-server-source";
 import {
   PREVIEW_IDLE_TIMEOUT_MS,
+  maxActivePreviewsPerUser,
   PREVIEW_PORTS,
   previewSandboxName,
   repositoryNetworkPolicy,
   SANDBOX_CWD,
   SANDBOX_TIMEOUT_MS,
+  waitForSandboxPort,
 } from "@/lib/sandbox";
 
 export const runtime = "nodejs";
@@ -68,17 +70,17 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     .maybeSingle();
   if (existing) return NextResponse.json({ error: "A preview for this branch or pull request already exists. Delete it before recreating it." }, { status: 409 });
 
-  const { data: activeMain } = await access.supabase
-    .from("sandbox_sessions")
-    .select("id")
-    .eq("status", "running");
-  const { data: activeBranches } = await access.supabase
-    .from("project_previews")
-    .select("id")
-    .eq("status", "running");
-  const maxActive = 2;
-  if ((activeMain?.length ?? 0) + (activeBranches?.length ?? 0) >= maxActive) {
-    return NextResponse.json({ error: "Your account has reached the limit of 2 active previews. Stop or delete another preview first." }, { status: 429 });
+  const activeSince = new Date().toISOString();
+  const [activeMain, activeBranches] = await Promise.all([
+    access.supabase.from("sandbox_sessions").select("id").eq("status", "running").gt("expires_at", activeSince),
+    access.supabase.from("project_previews").select("id").eq("status", "running").gt("expires_at", activeSince),
+  ]);
+  if (activeMain.error || activeBranches.error) {
+    return NextResponse.json({ error: "Could not verify your active preview quota." }, { status: 500 });
+  }
+  const maxActive = maxActivePreviewsPerUser();
+  if ((activeMain.data?.length ?? 0) + (activeBranches.data?.length ?? 0) >= maxActive) {
+    return NextResponse.json({ error: `Your account has reached the limit of ${maxActive} active previews. Stop or delete another preview first.` }, { status: 429 });
   }
 
   let installationToken: string | null = null;
@@ -210,6 +212,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     }
 
     let install;
+    await sandbox.update({ networkPolicy: repositoryNetworkPolicy });
     try {
       install = await sandbox.runCommand({
         cmd: runtime.installCommand,
@@ -235,21 +238,24 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     const launchCommand = [runtime.runCommand, ...runtime.runArgs].map(shellQuote).join(" ");
     await sandbox.runCommand({
       cmd: "bash",
-      args: ["-lc", `mkdir -p /tmp && nohup ${launchCommand} > /tmp/repo-preview-preview.log 2>&1 < /dev/null &`],
+      args: ["-lc", `mkdir -p /tmp && nohup ${launchCommand} > /tmp/repo-preview-preview.log 2>&1 < /dev/null & echo $! > /tmp/repo-preview-preview.pid`],
       cwd: directory,
       env: { ...projectEnv, HOST: "0.0.0.0", HOSTNAME: "0.0.0.0", PORT: String(previewPort) },
       detached: true,
       timeoutMs: 10_000,
     });
-    await sandbox.writeFiles([{ path: "/tmp/repo-preview-terminal-server.mjs", content: Buffer.from(TERMINAL_SERVER_SOURCE, "utf8") }]);
+    await sandbox.writeFiles([{ path: "/tmp/repo-preview-terminal-server.cjs", content: Buffer.from(TERMINAL_SERVER_SOURCE, "utf8") }]);
     await sandbox.runCommand({
       cmd: "node",
-      args: ["/tmp/repo-preview-terminal-server.mjs", token, String(TERMINAL_PORT), directory],
+      args: ["/tmp/repo-preview-terminal-server.cjs", token, String(TERMINAL_PORT), directory],
       env: { REPO_PREVIEW_ORIGIN: new URL(request.url).origin },
       detached: true,
       timeoutMs: 5_000,
     });
 
+    const previewReady = await waitForSandboxPort(sandbox, previewPort);
+    const terminalReady = previewReady && await waitForSandboxPort(sandbox, TERMINAL_PORT, 6);
+    if (!previewReady || !terminalReady) throw new Error("The preview or interactive terminal did not become ready.");
     const previewUrl = sandbox.domain(previewPort);
     const expiresAt = new Date(Date.now() + PREVIEW_IDLE_TIMEOUT_MS).toISOString();
     const { error: insertError } = await access.supabase.from("project_previews").insert({
@@ -277,6 +283,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       packageManager: runtime.packageManager,
     }, { status: 201 });
   } catch (error) {
+    await sandbox?.update({ networkPolicy: "deny-all" }).catch(() => undefined);
     await sandbox?.delete().catch(() => undefined);
     const message = error instanceof Error ? error.message : "Branch preview failed.";
     return NextResponse.json({ error: message.slice(0, 1_000) }, { status: 502 });
