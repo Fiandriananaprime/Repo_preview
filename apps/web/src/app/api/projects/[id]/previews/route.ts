@@ -10,6 +10,7 @@ import { TERMINAL_PORT, TERMINAL_SERVER_SOURCE } from "@/lib/terminal-server-sou
 import {
   PREVIEW_IDLE_TIMEOUT_MS,
   maxActivePreviewsPerUser,
+  positiveSandboxLimit,
   PREVIEW_PORTS,
   previewSandboxName,
   repositoryNetworkPolicy,
@@ -206,7 +207,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
 
     const sourceSize = await sandbox.runCommand({ cmd: "du", args: ["-sm", "--exclude=.git", "."], cwd: directory, timeoutMs: 10_000 });
     const sourceSizeMb = Number((await sourceSize.stdout()).trim().split(/\\s+/)[0]);
-    const sourceLimitMb = Number(process.env.MAX_PROJECT_SOURCE_MB ?? 250);
+    const sourceLimitMb = positiveSandboxLimit("MAX_PROJECT_SOURCE_MB", 250, 1000);
     if (sourceSize.exitCode !== 0 || !Number.isFinite(sourceSizeMb) || sourceSizeMb > sourceLimitMb) {
       throw new Error(`Repository exceeds the ${sourceLimitMb} MB source limit.`);
     }
@@ -227,7 +228,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
 
     const usage = await sandbox.runCommand({ cmd: "du", args: ["-sm", "--exclude=.git", "."], cwd: directory, timeoutMs: 10_000 });
     const usageMb = Number((await usage.stdout()).trim().split(/\\s+/)[0]);
-    const storageLimitMb = Number(process.env.MAX_SANDBOX_STORAGE_MB ?? 1024);
+    const storageLimitMb = positiveSandboxLimit("MAX_SANDBOX_STORAGE_MB", 1024, 4096);
     if (usage.exitCode !== 0 || !Number.isFinite(usageMb) || usageMb > storageLimitMb) {
       throw new Error(`Installed project exceeds the ${storageLimitMb} MB storage limit.`);
     }
