@@ -40,7 +40,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const { id } = await context.params;
   const access = await getOwnedProject(id);
   if ("error" in access) return NextResponse.json({ error: access.error }, { status: access.status });
-  if (!(await allowRequest(access.supabase, "branch-preview", 4, 60_000))) {
+  if (!(await allowRequest(access.userId, "branch-preview", 4, 60_000))) {
     return NextResponse.json({ error: "Too many branch preview requests. Wait a minute and try again." }, { status: 429 });
   }
 
