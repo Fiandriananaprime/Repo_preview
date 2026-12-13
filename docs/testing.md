@@ -16,7 +16,7 @@ Integration tests exercise a real application instance and its registered plugin
 
 ## End-to-end tests
 
-A full browser end-to-end suite is not configured yet. It should be added when the web application has stable test authentication and a sandbox adapter that can be replaced with a deterministic test implementation.
+The API has network-level end-to-end smoke tests that start Fastify on an ephemeral TCP port and call it over HTTP. Run them with pnpm test:e2e. A full browser end-to-end suite is not configured yet. It should be added when the web application has stable test authentication and a sandbox adapter that can be replaced with a deterministic test implementation.
 
 The future browser suite should cover login, repository import, preview startup, terminal execution, file editing, upstream sync, and deletion.
 
