@@ -211,8 +211,8 @@ async function runSafeProjectFileOperation(
   if (!safePath) throw new Error("Invalid project path.");
 
   const nonce = randomUUID();
-  const scriptPath = \`/tmp/repo-preview-safe-fs-${nonce}.cjs\`;
-  const dataPath = content ? \`/tmp/repo-preview-safe-data-${nonce}\` : "";
+  const scriptPath = `/tmp/repo-preview-safe-fs-${nonce}.cjs`;
+  const dataPath = content ? `/tmp/repo-preview-safe-data-${nonce}` : "";
   const files = [{ path: scriptPath, content: Buffer.from(SAFE_PROJECT_FS_SCRIPT, "utf8") }];
   if (content) files.push({ path: dataPath, content });
   await sandbox.writeFiles(files);
