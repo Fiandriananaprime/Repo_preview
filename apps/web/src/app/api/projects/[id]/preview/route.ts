@@ -162,7 +162,7 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
     if (listing.exitCode !== 0) throw new PreviewStartupError("Could not inspect the repository root.", 502);
     const fileNames = (await listing.stdout()).split("\n").map((name) => name.trim()).filter(Boolean);
     const sourceSize = await sandbox.runCommand({ cmd: "du", args: ["-sm", "--exclude=.git", "."], cwd: projectDirectory, timeoutMs: 10_000 });
-    const sourceSizeMb = Number((await sourceSize.stdout()).trim().split(/\\s+/)[0]);
+    const sourceSizeMb = Number((await sourceSize.stdout()).trim().split(/\s+/)[0]);
     const sourceLimitMb = positiveSandboxLimit("MAX_PROJECT_SOURCE_MB", 250, 1000);
     if (sourceSize.exitCode !== 0 || !Number.isFinite(sourceSizeMb) || sourceSizeMb > sourceLimitMb) {
       throw new PreviewStartupError(`Repository exceeds the ${sourceLimitMb} MB source size limit.`, 413);
@@ -189,7 +189,7 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
       throw new PreviewStartupError(`Dependency installation failed with ${runtimeConfig.packageManager}: ${output || "non-zero exit code"}`, 422);
     }
     const diskUsage = await sandbox.runCommand({ cmd: "du", args: ["-sm", "--exclude=.git", "."], cwd: projectDirectory, timeoutMs: 10_000 });
-    const diskUsageMb = Number((await diskUsage.stdout()).trim().split(/\\s+/)[0]);
+    const diskUsageMb = Number((await diskUsage.stdout()).trim().split(/\s+/)[0]);
     const storageLimitMb = positiveSandboxLimit("MAX_SANDBOX_STORAGE_MB", 1024, 4096);
     if (diskUsage.exitCode !== 0 || !Number.isFinite(diskUsageMb) || diskUsageMb > storageLimitMb) {
       throw new PreviewStartupError(`Installed project exceeds the ${storageLimitMb} MB sandbox storage limit.`, 413);
