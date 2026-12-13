@@ -132,7 +132,7 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
       }
     }
 
-    await sandbox.update({ networkPolicy: repositoryNetworkPolicy, resources: { vcpus: 1 }, timeout: SANDBOX_TIMEOUT_MS, ports: PREVIEW_PORTS });
+    await sandbox.update({ networkPolicy: "deny-all", resources: { vcpus: 1 }, timeout: SANDBOX_TIMEOUT_MS, ports: PREVIEW_PORTS });
     const projectDirectory = `${SANDBOX_CWD}/${project.repository_name}`;
     const manifestResult = await sandbox.runCommand({
       cmd: "cat", args: ["package.json"], cwd: projectDirectory, timeoutMs: 5_000,
