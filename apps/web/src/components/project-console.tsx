@@ -234,9 +234,13 @@ export function ProjectConsole({ project, initialSession }: { project: Project; 
 
   useEffect(() => {
     if (tab !== "files") return;
-    void loadDirectory(currentDirectory)
+    void request(`/api/projects/${project.id}/files?directory=${encodeURIComponent(currentDirectory)}`)
+      .then((data) => {
+        setDirectoryEntries(data.entries || []);
+        setCurrentDirectory(data.directory || currentDirectory);
+      })
       .catch((cause) => setError(cause instanceof Error ? cause.message : "Could not list files."));
-  }, [currentDirectory, loadDirectory, tab]);
+  }, [currentDirectory, project.id, request, tab]);
 
   useEffect(() => {
     if (tab !== "environment") return;
