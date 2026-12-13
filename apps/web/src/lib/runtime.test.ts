@@ -36,7 +36,7 @@ describe("detectNodeRuntime", () => {
       ["package.json", ".yarnrc.yml", "yarn.lock"],
     );
     expect(result).toMatchObject({ framework: "astro", port: 4321 });
-    expect(result?.installArgs).toEqual(["yarn", "install", "--ignore-scripts", "--immutable"]);
+    expect(result?.installArgs).toEqual(["yarn", "install", "--mode=skip-builds", "--immutable"]);
   });
 
   it("accepts an explicit port when it is exposed", () => {
