@@ -163,7 +163,7 @@ export function detectPythonRuntime(
     if (!entry) return null;
     framework = "flask";
     script = entry;
-    const module = entry.replace(/\.py$/, "").replaceAll("/", ".");
+    const modulePath = entry.replace(/\.py$/, "").replaceAll("/", ".");
     runArgs = ["-m", "flask", "--app", modulePath, "run", "--host", "0.0.0.0", "--port", String(port)];
   } else {
     const entry = ["main.py", "app.py", "server.py"].find((name) => files.has(name));
