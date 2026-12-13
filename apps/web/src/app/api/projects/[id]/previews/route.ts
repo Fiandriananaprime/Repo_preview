@@ -82,14 +82,16 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       await oldSandbox.stop().catch(() => undefined);
       await oldSandbox.delete().catch(() => undefined);
     } catch {
-      // The scheduled cleanup may already have removed the expired Sandbox.
+      // The cleanup job may already have removed this Sandbox.
     }
     const { error: cleanupError } = await access.supabase
       .from("project_previews")
       .delete()
       .eq("id", existing.id)
       .eq("project_id", id);
-    if (cleanupError) return NextResponse.json({ error: "Could not remove the expired preview record. Delete it before recreating." }, { status: 500 });
+    if (cleanupError) {
+      return NextResponse.json({ error: "Could not remove the expired preview record. Delete it before recreating." }, { status: 500 });
+    }
   }
 
   const activeSince = new Date().toISOString();
