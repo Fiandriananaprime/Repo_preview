@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getOwnedSandbox } from "@/lib/project-sandbox";
+import { PREVIEW_IDLE_TIMEOUT_MS } from "@/lib/sandbox";
 
 export const runtime = "nodejs";
 export const maxDuration = 20;
@@ -18,7 +19,9 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
       timeoutMs: 5_000,
     });
     if (result.exitCode !== 0) return NextResponse.json({ logs: "", available: false });
-    return NextResponse.json({ logs: (await result.stdout()).slice(-100_000), available: true });
+    const expiresAt = new Date(Date.now() + PREVIEW_IDLE_TIMEOUT_MS).toISOString();
+    await access.supabase.from("sandbox_sessions").update({ expires_at: expiresAt }).eq("id", access.session.id);
+    return NextResponse.json({ logs: (await result.stdout()).slice(-100_000), available: true, expiresAt });
   } catch {
     return NextResponse.json({ logs: "", available: false });
   }
