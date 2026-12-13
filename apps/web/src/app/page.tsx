@@ -1,46 +1,45 @@
-import Link from "next/link";
-import { createClient } from "@/lib/supabase/server";
 import { AccountMenu } from "@/components/account-menu";
-import { ArrowRight, ArrowUpRight, Check, ChevronRight, Code2, Github, GitBranch, Play, ShieldCheck, Sparkles, TerminalSquare } from "lucide-react";
-
-const steps = [
-  { number: "01", title: "Connect a repository", text: "The planned workflow starts with a GitHub repository URL and project inspection." },
-  { number: "02", title: "Launch in the cloud", text: "An isolated environment will install dependencies and start the development server." },
-  { number: "03", title: "Explore a preview", text: "The goal is a shareable browser preview with saved projects and safe upstream sync." },
-];
+import { Cta } from "@/components/landing/cta";
+import { Faq } from "@/components/landing/faq";
+import { Features } from "@/components/landing/features";
+import { Frameworks } from "@/components/landing/frameworks";
+import { Hero } from "@/components/landing/hero";
+import { Security } from "@/components/landing/security";
+import { SiteFooter } from "@/components/landing/site-footer";
+import { SiteHeader } from "@/components/landing/site-header";
+import { Steps } from "@/components/landing/steps";
+import { createClient } from "@/lib/supabase/server";
 
 export default async function LandingPage() {
   const supabase = await createClient();
   const { data } = await supabase.auth.getClaims();
-  const claims = data?.claims as { email?: string; user_metadata?: { full_name?: string; name?: string; avatar_url?: string; picture?: string } } | undefined;
-  const userName = claims?.user_metadata?.full_name || claims?.user_metadata?.name || claims?.email?.split("@")[0] || "Developer";
+  const claims = data?.claims as
+    | {
+        email?: string;
+        user_metadata?: { full_name?: string; name?: string; avatar_url?: string; picture?: string };
+      }
+    | undefined;
+  const userName =
+    claims?.user_metadata?.full_name || claims?.user_metadata?.name || claims?.email?.split("@")[0] || "Developer";
   const avatarUrl = claims?.user_metadata?.avatar_url || claims?.user_metadata?.picture;
+
   return (
-    <main className="min-h-screen overflow-hidden">
-      <header className="relative z-10 mx-auto flex max-w-7xl items-center justify-between px-5 py-5 sm:px-8">
-        <Link href="/" className="flex items-center gap-3"><img src="/logo.svg" alt="Repo Preview" width="36" height="36"/><span className="text-[15px] font-semibold tracking-tight text-white">repo<span className="text-[#72f5d1]">preview</span></span><span className="rounded-md border border-white/10 px-1.5 py-0.5 text-[9px] font-semibold tracking-wider text-slate-500">BETA</span></Link>
-        <nav className="hidden items-center gap-8 text-xs text-slate-400 md:flex"><a href="#how-it-works" className="transition hover:text-white">How it works</a><a href="#features" className="transition hover:text-white">Features</a><a href="#security" className="transition hover:text-white">Security</a><Link href="/help" className="transition hover:text-white">Help</Link></nav>
-        {claims ? <AccountMenu userName={userName} email={claims.email || ""} avatarUrl={avatarUrl} /> : <div className="flex items-center gap-2"><Link href="/login" className="rounded-lg px-3 py-2.5 text-xs font-semibold text-slate-300 transition hover:text-white">Log in</Link><Link href="/signup" className="inline-flex items-center gap-2 rounded-lg bg-[#72f5d1] px-4 py-2.5 text-xs font-bold text-[#07110f] transition hover:bg-[#9af9df]">Get started <ArrowUpRight size={14}/></Link></div>}
-      </header>
-      <section data-reveal className="hero-reveal relative mx-auto grid max-w-7xl items-center gap-14 px-5 pb-24 pt-20 sm:px-8 lg:grid-cols-[1.02fr_.98fr] lg:gap-10 lg:pb-32 lg:pt-28">
-        <div className="pointer-events-none absolute -left-40 top-0 h-[500px] w-[500px] rounded-full bg-[#72f5d1]/[0.07] blur-[140px]"/>
-        <div className="relative z-[1]">
-          <div className="mb-7 inline-flex items-center gap-2 rounded-full border border-[#72f5d1]/20 bg-[#72f5d1]/[0.06] px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[.16em] text-[#72f5d1]"><Sparkles size={12}/> Your cloud dev environment <span className="ml-1 rounded-full bg-[#72f5d1]/15 px-1.5 py-0.5 text-[9px]">BETA</span></div>
-          <h1 className="max-w-[680px] text-[clamp(2.8rem,6vw,5.25rem)] font-semibold leading-[1.04] tracking-[-.065em] text-white">Your code.<br/><span className="bg-gradient-to-r from-[#72f5d1] via-[#a2f6e2] to-[#83a9ff] bg-clip-text text-transparent">Previewed in the cloud.</span></h1>
-          <p className="mt-7 max-w-[520px] text-base leading-8 text-slate-400 sm:text-[17px]">Repo Preview is building a cloud workspace for GitHub projects. Repository import and code execution are not available yet — follow the progress as we build them.</p>
-          <div className="mt-9 flex flex-col gap-3 sm:flex-row"><Link href="/signup" className="inline-flex h-12 items-center justify-center gap-2 rounded-lg bg-[#72f5d1] px-6 text-xs font-bold text-[#07110f] transition hover:bg-[#9af9df]">Create your account <ArrowRight size={15}/></Link><a href="#how-it-works" className="inline-flex h-12 items-center justify-center gap-2 rounded-lg border border-white/10 px-6 text-xs font-semibold text-slate-300 transition hover:bg-white/[0.05]">See how it works <ChevronRight size={14}/></a></div>
-          <div className="mt-9 flex flex-wrap items-center gap-x-6 gap-y-3 text-[11px] text-slate-500"><span className="inline-flex items-center gap-2"><Check size={13} className="text-[#72f5d1]"/>GitHub sign-in</span><span className="inline-flex items-center gap-2"><Check size={13} className="text-[#72f5d1]"/>Workspace UI preview</span><span className="inline-flex items-center gap-2"><Check size={13} className="text-[#72f5d1]"/>Import coming soon</span></div>
-        </div>
-        <div className="relative z-[1] mx-auto w-full max-w-[590px]"><div className="absolute -inset-8 rounded-[40px] bg-[#72f5d1]/[0.06] blur-3xl"/><div className="relative overflow-hidden rounded-2xl border border-white/[0.12] bg-[#0b1118] shadow-[0_30px_100px_rgba(0,0,0,.55)]">
-          <div className="flex items-center justify-between border-b border-white/[0.08] px-4 py-3"><div className="flex items-center gap-2"><span className="size-2 rounded-full bg-rose-400/80"/><span className="size-2 rounded-full bg-amber-300/80"/><span className="size-2 rounded-full bg-emerald-400/80"/><span className="ml-3 text-[10px] text-slate-500">repo-preview / workspace</span></div><span className="rounded-md border border-[#72f5d1]/20 bg-[#72f5d1]/[0.07] px-2 py-1 text-[9px] font-semibold text-[#72f5d1]">CONCEPT PREVIEW</span></div>
-          <div className="grid grid-cols-[132px_1fr] sm:grid-cols-[155px_1fr]"><div className="border-r border-white/[0.07] bg-[#080d13] p-3"><div className="mb-5 flex items-center gap-2 text-[10px] font-semibold text-slate-300"><Github size={13}/> demo projects</div><div className="rounded-md bg-white/[0.06] px-2 py-2 text-[9px] text-[#72f5d1]">◈ starter-next</div><div className="mt-2 px-2 py-2 text-[9px] text-slate-500">◈ portfolio</div><div className="mt-2 px-2 py-2 text-[9px] text-slate-500">◈ api-service</div><div className="mt-8 rounded-lg border border-white/[0.07] p-2"><div className="mb-2 flex items-center gap-1.5 text-[9px] text-slate-400"><ShieldCheck size={11} className="text-[#72f5d1]"/> Sandbox</div><div className="h-1 rounded-full bg-white/10"><div className="h-1 w-3/4 rounded-full bg-[#72f5d1]"/></div><p className="mt-1.5 text-[8px] text-slate-600">Resources ready</p></div></div>
-            <div className="min-w-0 p-4 sm:p-5"><div className="flex items-center justify-between"><div><p className="text-[10px] text-slate-500">Previewing</p><p className="mt-1 text-xs font-semibold text-white">starter-next</p></div><span className="inline-flex items-center gap-1.5 text-[9px] text-[#72f5d1]"><span className="size-1.5 rounded-full bg-[#72f5d1]"/> Running</span></div><div className="mt-4 overflow-hidden rounded-lg border border-white/[0.08] bg-[#080d13]"><div className="flex items-center gap-2 border-b border-white/[0.07] px-3 py-2"><div className="flex flex-1 items-center gap-1.5 rounded bg-white/[0.04] px-2 py-1.5 text-[8px] text-slate-500"><span className="text-[#72f5d1]">↗</span> preview.repo.dev /</div><Play size={11} className="text-slate-500"/></div><div className="p-4 sm:p-6"><div className="mx-auto max-w-[260px] text-center"><div className="mx-auto mb-3 grid size-9 place-items-center rounded-xl bg-gradient-to-br from-[#72f5d1] to-blue-400 text-[#07110f]"><Code2 size={17}/></div><p className="text-[8px] font-semibold uppercase tracking-[.2em] text-[#72f5d1]">Workspace concept</p><h3 className="mt-2 text-lg font-semibold tracking-tight text-white sm:text-xl">Build something<br/>remarkable.</h3><p className="mt-2 text-[9px] leading-relaxed text-slate-500">A visual concept of the preview experience we are building.</p><div className="mt-4 inline-flex items-center gap-1.5 rounded-md bg-[#72f5d1] px-3 py-2 text-[8px] font-bold text-[#07110f]">Explore preview <ArrowUpRight size={10}/></div></div></div></div><div className="mt-3 flex items-center gap-2 rounded-lg border border-white/[0.07] bg-white/[0.025] px-3 py-2"><TerminalSquare size={12} className="text-[#72f5d1]"/><span className="text-[9px] text-slate-500">pnpm dev</span><span className="ml-auto text-[9px] text-[#72f5d1]">concept only</span></div></div>
-          </div></div><div className="absolute -bottom-5 -left-5 hidden items-center gap-2 rounded-xl border border-white/10 bg-[#101923] px-3 py-2.5 shadow-xl sm:flex"><span className="grid size-7 place-items-center rounded-lg bg-[#72f5d1]/10 text-[#72f5d1]"><GitBranch size={14}/></span><span><span className="block text-[9px] font-semibold text-white">Planned feature</span><span className="block text-[8px] text-slate-500">Upstream sync is not available yet</span></span></div></div>
-      </section>
-      <section data-reveal id="features" className="border-y border-white/[0.06] bg-white/[0.015]"><div className="mx-auto grid max-w-7xl gap-6 px-5 py-8 sm:grid-cols-3 sm:px-8">{[{icon:Code2,title:"Any repository",text:"Repository import is planned; it is not available yet."},{icon:TerminalSquare,title:"Zero setup",text:"Automatic project detection is on the roadmap."},{icon:ShieldCheck,title:"Built with isolation",text:"Isolated execution is a security requirement for the planned runtime."}].map(x=><div data-reveal key={x.title} className="flex items-start gap-3"><span className="grid size-9 shrink-0 place-items-center rounded-lg border border-[#72f5d1]/15 bg-[#72f5d1]/[0.05] text-[#72f5d1]"><x.icon size={16}/></span><div><h2 className="text-xs font-semibold text-slate-200">{x.title}</h2><p className="mt-1 text-[11px] leading-relaxed text-slate-500">{x.text}</p></div></div>)}</div></section>
-      <section data-reveal id="how-it-works" className="mx-auto max-w-7xl px-5 py-24 sm:px-8 lg:py-28"><div className="max-w-xl"><p className="text-[10px] font-semibold uppercase tracking-[.2em] text-[#72f5d1]">Simple by design</p><h2 className="mt-4 text-3xl font-semibold tracking-[-.04em] text-white sm:text-4xl">From repository to<br/>preview — soon.</h2><p className="mt-4 text-sm leading-7 text-slate-400">The intended workflow is documented here; repository import, dependency installation, and live previews are still under development.</p></div><div className="mt-12 grid gap-4 md:grid-cols-3">{steps.map(step=><article data-reveal data-reveal-delay={step.number} key={step.number} className="rounded-xl border border-white/[0.08] bg-[#0d131b]/80 p-6"><span className="text-xs font-semibold text-[#72f5d1]">{step.number}</span><h3 className="mt-7 text-base font-semibold text-white">{step.title}</h3><p className="mt-3 text-xs leading-6 text-slate-500">{step.text}</p></article>)}</div></section>
-      <section data-reveal id="security" className="mx-auto max-w-7xl px-5 pb-24 sm:px-8"><div className="flex flex-col justify-between gap-8 rounded-2xl border border-[#72f5d1]/15 bg-[radial-gradient(ellipse_at_100%_0%,rgba(114,245,209,.1),transparent_50%),#0c1419] p-7 sm:p-10 md:flex-row md:items-center"><div className="max-w-xl"><div className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[.18em] text-[#72f5d1]"><ShieldCheck size={13}/> Security first</div><h2 className="mt-4 text-2xl font-semibold tracking-tight text-white sm:text-3xl">Your machine stays yours.</h2><p className="mt-3 text-sm leading-7 text-slate-400">When execution is implemented, untrusted repository code will run in isolated cloud sandboxes, separate from the web and API processes.</p></div><Link href="/signup" className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-lg bg-[#72f5d1] px-5 text-xs font-bold text-[#07110f] hover:bg-[#9af9df]">Create your workspace <ArrowRight size={14}/></Link></div></section>
-      <footer className="mx-auto flex max-w-7xl flex-col gap-3 border-t border-white/[0.06] px-5 py-7 text-[10px] text-slate-600 sm:flex-row sm:items-center sm:justify-between sm:px-8"><Link href="/" className="font-semibold text-slate-400">repo<span className="text-[#72f5d1]">preview</span></Link><span>A cloud workspace for GitHub projects — currently in development.</span><div className="flex gap-4"><Link href="/login" className="hover:text-slate-300">Log in</Link><Link href="/signup" className="hover:text-slate-300">Sign up</Link><Link href="/help" className="hover:text-slate-300">Help</Link><a href="https://github.com/Fiandriananaprime/Repo_preview" target="_blank" rel="noreferrer" className="hover:text-slate-300">Source</a><a href="https://github.com/Fiandriananaprime/Repo_preview/blob/main/LICENSE" target="_blank" rel="noreferrer" className="hover:text-slate-300">Apache-2.0</a></div></footer>
-    </main>
+    <>
+      <SiteHeader
+        account={
+          claims ? <AccountMenu userName={userName} email={claims.email || ""} avatarUrl={avatarUrl} /> : null
+        }
+      />
+      <main className="relative overflow-x-clip">
+        <Hero />
+        <Frameworks />
+        <Features />
+        <Steps />
+        <Security />
+        <Faq />
+        <Cta />
+      </main>
+      <SiteFooter />
+    </>
   );
 }
