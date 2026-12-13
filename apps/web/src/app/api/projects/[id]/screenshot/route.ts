@@ -70,6 +70,11 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
     }
     const expiresAt = new Date(Date.now() + PREVIEW_IDLE_TIMEOUT_MS).toISOString();
     await access.supabase.from("sandbox_sessions").update({ expires_at: expiresAt }).eq("id", access.session.id);
+    const { error: thumbnailError } = await access.supabase
+      .from("projects")
+      .update({ thumbnail_url: `/api/projects/${id}/screenshot` })
+      .eq("id", id);
+    if (thumbnailError) console.error("Could not update project screenshot thumbnail", thumbnailError);
     return NextResponse.json({ captured: true, bytes: image.byteLength, capturedAt: new Date().toISOString(), expiresAt });
   } catch {
     return NextResponse.json({ error: "Screenshot capture failed. Verify that the preview is reachable and Chromium can start." }, { status: 502 });
