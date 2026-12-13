@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getOwnedSandbox } from "@/lib/project-sandbox";
+import { getOwnedProject } from "@/lib/project-sandbox";
 import { encryptEnvironmentValue, validateEnvironmentVariables } from "@/lib/env-secrets";
 
 export const runtime = "nodejs";
@@ -7,7 +7,7 @@ export const maxDuration = 20;
 
 export async function GET(_request: Request, context: { params: Promise<{ id: string }> }) {
   const { id } = await context.params;
-  const access = await getOwnedSandbox(id);
+  const access = await getOwnedProject(id);
   if ("error" in access) return NextResponse.json({ error: access.error }, { status: access.status });
 
   const { data, error } = await access.supabase
@@ -21,7 +21,7 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
 
 export async function PUT(request: Request, context: { params: Promise<{ id: string }> }) {
   const { id } = await context.params;
-  const access = await getOwnedSandbox(id);
+  const access = await getOwnedProject(id);
   if ("error" in access) return NextResponse.json({ error: access.error }, { status: access.status });
 
   let body: { variables?: unknown };
@@ -53,7 +53,7 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
 
 export async function DELETE(request: Request, context: { params: Promise<{ id: string }> }) {
   const { id } = await context.params;
-  const access = await getOwnedSandbox(id);
+  const access = await getOwnedProject(id);
   if ("error" in access) return NextResponse.json({ error: access.error }, { status: access.status });
   const name = new URL(request.url).searchParams.get("name");
   if (!name || !/^[A-Za-z_][A-Za-z0-9_]{0,63}$/.test(name)) {
