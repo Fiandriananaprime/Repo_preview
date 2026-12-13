@@ -41,7 +41,7 @@ export async function GET(request: Request) {
 
   const { data: expired, error } = await supabase
     .from("sandbox_sessions")
-    .select("id,sandbox_name,project_id,status")
+    .select("id,sandbox_name,project_id,status,started_at")
     .eq("status", "running")
     .not("expires_at", "is", null)
     .lt("expires_at", nowIso)
@@ -63,6 +63,11 @@ export async function GET(request: Request) {
         expires_at: null,
       }).eq("id", session.id);
       if (updateError) throw updateError;
+      const { data: project } = await supabase.from("projects").select("owner_id,name").eq("id", session.project_id).maybeSingle();
+      if (project) {
+        await supabase.from("project_notifications").insert({ owner_id: project.owner_id, project_id: session.project_id, notification_type: "preview_expired", title: "Preview expired", message: `${project.name} was stopped because its Sandbox reached its expiry time.` });
+        await supabase.from("preview_usage_events").insert({ owner_id: project.owner_id, project_id: session.project_id, preview_kind: "main", event_type: "expired", vcpus: 1, duration_seconds: Math.max(0, Math.floor((now.getTime() - new Date(session.started_at ?? nowIso).getTime()) / 1000)) });
+      }
       cleaned.push(session.id);
     } catch {
       failures.push(session.id);
@@ -99,7 +104,7 @@ export async function GET(request: Request) {
 
   const { data: expiredBranches, error: branchError } = await supabase
     .from("project_previews")
-    .select("id,sandbox_name")
+    .select("id,sandbox_name,project_id,owner_id,source_ref,source_type,started_at")
     .eq("status", "running")
     .not("expires_at", "is", null)
     .lt("expires_at", nowIso)
@@ -117,6 +122,9 @@ export async function GET(request: Request) {
           expires_at: null,
         }).eq("id", preview.id);
         if (updateError) throw updateError;
+        const label = `${preview.source_type === "pull_request" ? "Pull request" : "Branch"} ${preview.source_ref}`;
+        await supabase.from("project_notifications").insert({ owner_id: preview.owner_id, project_id: preview.project_id, preview_id: preview.id, notification_type: "preview_expired", title: "Branch preview expired", message: `${label} preview reached its Sandbox expiry time.` });
+        await supabase.from("preview_usage_events").insert({ owner_id: preview.owner_id, project_id: preview.project_id, preview_id: preview.id, preview_kind: "branch", event_type: "expired", vcpus: 1, duration_seconds: Math.max(0, Math.floor((now.getTime() - new Date(preview.started_at ?? nowIso).getTime()) / 1000)) });
         cleaned.push(preview.id);
       } catch {
         failures.push(preview.id);
