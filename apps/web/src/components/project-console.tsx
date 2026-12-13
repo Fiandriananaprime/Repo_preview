@@ -30,6 +30,7 @@ type Project = {
 
 type Session = {
   status: string;
+  startup_stage?: string | null;
   preview_url: string | null;
   preview_port: number | null;
   expires_at: string | null;
@@ -104,12 +105,13 @@ export function ProjectConsole({ project, initialSession }: { project: Project; 
     const data = await request("/api/projects");
     const current = data.projects?.find((item: {
       id: string;
-      sandbox_sessions?: { status: string; preview_url: string | null; preview_port?: number | null; expires_at?: string | null }[];
+      sandbox_sessions?: { status: string; startup_stage?: string | null; preview_url: string | null; preview_port?: number | null; expires_at?: string | null }[];
     }) => item.id === project.id);
     if (current) {
       const next = current.sandbox_sessions?.[0];
       setSession(next ? {
         status: next.status,
+        startup_stage: next.startup_stage ?? null,
         preview_url: next.preview_url,
         preview_port: next.preview_port ?? null,
         expires_at: next.expires_at ?? null,
@@ -187,6 +189,12 @@ export function ProjectConsole({ project, initialSession }: { project: Project; 
       setBusy("");
     }
   }, [project.id, request]);
+
+  useEffect(() => {
+    if (busy !== "preview") return;
+    const timer = window.setInterval(() => { void refreshProject(); }, 1_500);
+    return () => window.clearInterval(timer);
+  }, [busy, refreshProject]);
 
   useEffect(() => {
     if (!running) return;
@@ -690,7 +698,7 @@ export function ProjectConsole({ project, initialSession }: { project: Project; 
               <button onClick={() => void stopPreview()} disabled={Boolean(busy)} className="rounded-lg border border-white/10 px-3 py-2 text-xs hover:bg-white/5 disabled:opacity-40"><Square size={12} className="mr-1 inline" /> Stop</button>
             </>
           ) : (
-            <button onClick={() => void startPreview()} disabled={Boolean(busy)} className="rounded-lg bg-[#72f5d1] px-3 py-2 text-xs font-semibold text-[#04100d] disabled:opacity-40"><Play size={12} className="mr-1 inline" /> {busy === "preview" ? "Starting…" : "Start preview"}</button>
+            <button onClick={() => void startPreview()} disabled={Boolean(busy)} className="rounded-lg bg-[#72f5d1] px-3 py-2 text-xs font-semibold text-[#04100d] disabled:opacity-40"><Play size={12} className="mr-1 inline" /> {busy === "preview" ? session?.startup_stage === "installing" ? "Installing dependencies…" : session?.startup_stage === "starting" ? "Starting server…" : session?.startup_stage === "checking" ? "Checking readiness…" : "Preparing sandbox…" : "Start preview"}</button>
           )}
         </div>
       </header>
