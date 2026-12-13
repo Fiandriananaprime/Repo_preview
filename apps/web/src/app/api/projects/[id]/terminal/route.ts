@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readBoundedJson } from "@/lib/read-bounded-json";
 import { getOwnedSandbox, resolveProjectDirectory } from "@/lib/project-sandbox";
 import { allowRequest } from "@/lib/request-guard";
 
@@ -12,12 +13,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
 
   if (!(await allowRequest(access.userId, "terminal", 30, 60_000))) return NextResponse.json({ error: "Terminal command rate limit reached. Wait a minute and try again." }, { status: 429 });
 
-  let body: { command?: unknown; cwd?: unknown };
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
-  }
+  const parsed = await readBoundedJson<{ command?: unknown; cwd?: unknown }>(request, 16384);
+  if (!parsed.ok) return NextResponse.json({ error: parsed.reason === "too_large" ? "Request body is too large." : "Invalid JSON body." }, { status: parsed.reason === "too_large" ? 413 : 400 });
+  const body = parsed.data;
 
   if (typeof body.command !== "string" || !body.command.trim() || body.command.length > 2_000) {
     return NextResponse.json({ error: "Enter a command (maximum 2,000 characters)." }, { status: 400 });
