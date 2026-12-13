@@ -137,7 +137,7 @@ export async function resolveProjectDirectory(
 }
 
 
-const SAFE_PROJECT_FS_SCRIPT = String.raw\`const fs = require("node:fs");
+const SAFE_PROJECT_FS_SCRIPT = String.raw`const fs = require("node:fs");
 const c = fs.constants;
 const [root, operation, relativePath, dataPath, maxBytesRaw] = process.argv.slice(2);
 const parts = relativePath.split("/");
@@ -154,7 +154,7 @@ try {
     try {
       nextFd = fs.openSync(nextPath, c.O_RDONLY | c.O_DIRECTORY | c.O_NOFOLLOW);
     } catch (error) {
-      if (operation !== "write" || error.code !== "ENOENT") throw error;
+      if ((operation !== "write" && operation !== "create") || error.code !== "ENOENT") throw error;
       fs.mkdirSync(nextPath, { mode: 0o700 });
       nextFd = fs.openSync(nextPath, c.O_RDONLY | c.O_DIRECTORY | c.O_NOFOLLOW);
     }
@@ -197,7 +197,7 @@ try {
   if (currentFd !== undefined && currentFd !== rootFd) fs.closeSync(currentFd);
   if (rootFd !== undefined) fs.closeSync(rootFd);
 }
-\`;
+`;
 
 async function runSafeProjectFileOperation(
   sandbox: Awaited<ReturnType<typeof getProjectSandbox>>,
@@ -211,8 +211,8 @@ async function runSafeProjectFileOperation(
   if (!safePath) throw new Error("Invalid project path.");
 
   const nonce = randomUUID();
-  const scriptPath = \`/tmp/repo-preview-safe-fs-\${nonce}.cjs\`;
-  const dataPath = content ? \`/tmp/repo-preview-safe-data-\${nonce}\` : "";
+  const scriptPath = \`/tmp/repo-preview-safe-fs-${nonce}.cjs\`;
+  const dataPath = content ? \`/tmp/repo-preview-safe-data-${nonce}\` : "";
   const files = [{ path: scriptPath, content: Buffer.from(SAFE_PROJECT_FS_SCRIPT, "utf8") }];
   if (content) files.push({ path: dataPath, content });
   await sandbox.writeFiles(files);
