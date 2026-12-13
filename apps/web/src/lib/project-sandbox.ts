@@ -142,12 +142,12 @@ import { SAFE_PROJECT_FS_SCRIPT } from "@/lib/safe-project-fs-script";
 async function runSafeProjectFileOperation(
   sandbox: Awaited<ReturnType<typeof getProjectSandbox>>,
   projectRoot: string,
-  operation: "read" | "write" | "create" | "delete",
+  operation: "read" | "write" | "create" | "delete" | "list" | "walk",
   relativePath: string,
   content?: Buffer,
   maxBytes = 1024 * 1024,
 ): Promise<Buffer | null> {
-  const safePath = safeProjectPath(relativePath);
+  const safePath = (operation === "list" || operation === "walk") && relativePath === "." ? "." : safeProjectPath(relativePath);
   if (!safePath) throw new Error("Invalid project path.");
 
   const nonce = randomUUID();
@@ -168,6 +168,7 @@ async function runSafeProjectFileOperation(
       const encoded = (await result.stdout()).trim();
       return Buffer.from(encoded, "base64");
     }
+    if (operation === "list" || operation === "walk") return Buffer.from(await result.stdout(), "utf8");
     return Buffer.from("OK");
   } finally {
     await sandbox.runCommand({
@@ -204,4 +205,31 @@ export async function deleteProjectFile(
   relativePath: string,
 ) {
   return runSafeProjectFileOperation(sandbox, projectRoot, "delete", relativePath);
+}
+
+export async function listProjectDirectory(
+  sandbox: Awaited<ReturnType<typeof getProjectSandbox>>,
+  projectRoot: string,
+  relativePath: string,
+) {
+  const result = await runSafeProjectFileOperation(sandbox, projectRoot, "list", relativePath);
+  if (!result) return null;
+  try {
+    return JSON.parse(result.toString("utf8")) as { name: string; type: "directory" | "file" | "other" }[];
+  } catch {
+    return null;
+  }
+}
+
+export async function listProjectFiles(
+  sandbox: Awaited<ReturnType<typeof getProjectSandbox>>,
+  projectRoot: string,
+) {
+  const result = await runSafeProjectFileOperation(sandbox, projectRoot, "walk", ".", undefined, 1_000_000);
+  if (!result) return null;
+  try {
+    return JSON.parse(result.toString("utf8")) as string[];
+  } catch {
+    return null;
+  }
 }
