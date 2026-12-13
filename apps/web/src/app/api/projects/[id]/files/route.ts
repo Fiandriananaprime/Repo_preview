@@ -4,32 +4,41 @@ import { getOwnedSandbox, resolveProjectPath, safeProjectPath } from "@/lib/proj
 export const runtime = "nodejs";
 export const maxDuration = 30;
 const MAX_FILE_BYTES = 200 * 1024;
+const MAX_BINARY_BYTES = 1024 * 1024;
 
 export async function GET(request: Request, context: { params: Promise<{ id: string }> }) {
   const { id } = await context.params;
   const access = await getOwnedSandbox(id);
   if ("error" in access) return NextResponse.json({ error: access.error }, { status: access.status });
 
-  const requestedPath = new URL(request.url).searchParams.get("path");
+  const url = new URL(request.url);
+  const requestedPath = url.searchParams.get("path");
   if (requestedPath) {
     const path = safeProjectPath(requestedPath);
     if (!path) return NextResponse.json({ error: "Invalid file path." }, { status: 400 });
-
     try {
       const resolvedPath = await resolveProjectPath(access.sandbox, access.cwd, path);
       if (!resolvedPath) return NextResponse.json({ error: "File path is outside the project." }, { status: 400 });
-
       const buffer = await access.sandbox.readFileToBuffer({ path: resolvedPath });
       if (!buffer) return NextResponse.json({ error: "File not found." }, { status: 404 });
-      if (buffer.byteLength > MAX_FILE_BYTES) {
-        return NextResponse.json({ error: "File exceeds the 200 KB editor limit." }, { status: 413 });
+
+      if (url.searchParams.get("download") === "1") {
+        if (buffer.byteLength > MAX_BINARY_BYTES) return NextResponse.json({ error: "Downloads are limited to 1 MB." }, { status: 413 });
+        const filename = path.split("/").at(-1) || "download";
+        return new Response(new Uint8Array(buffer), {
+          headers: {
+            "Content-Type": "application/octet-stream",
+            "Content-Length": String(buffer.byteLength),
+            "Content-Disposition": `attachment; filename="${filename.replace(/["\\\\\r\n]/g, "_")}"`,
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "private, no-store",
+          },
+        });
       }
 
+      if (buffer.byteLength > MAX_FILE_BYTES) return NextResponse.json({ error: "File exceeds the 200 KB editor limit. Use Download instead." }, { status: 413 });
       const content = buffer.toString("utf8");
-      if (content.includes("\\u0000")) {
-        return NextResponse.json({ error: "Binary files cannot be opened in the editor." }, { status: 415 });
-      }
-
+      if (content.includes("\0")) return NextResponse.json({ error: "Binary files cannot be opened in the text editor." }, { status: 415 });
       return NextResponse.json({ path, content });
     } catch {
       return NextResponse.json({ error: "Could not read this file." }, { status: 404 });
@@ -40,34 +49,50 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
     const result = await access.sandbox.runCommand({
       cmd: "find",
       args: [
-        ".",
-        "-maxdepth",
-        "5",
-        "-type",
-        "f",
-        "-not",
-        "-path",
-        "./node_modules/*",
-        "-not",
-        "-path",
-        "./.git/*",
-        "-not",
-        "-name",
-        "*.lock",
+        ".", "-maxdepth", "6", "-type", "f",
+        "-not", "-path", "./node_modules/*",
+        "-not", "-path", "./.git/*",
+        "-not", "-name", "*.lock",
       ],
       cwd: access.cwd,
       timeoutMs: 10_000,
     });
-
     if (result.exitCode !== 0) return NextResponse.json({ error: "Could not list project files." }, { status: 502 });
     const files = (await result.stdout())
-      .split("\\n")
+      .split("\n")
       .filter(Boolean)
       .slice(0, 1_000)
-      .map((path) => path.replace(/^\.\//, ""));
+      .map((filePath) => filePath.replace(/^\.\//, ""));
     return NextResponse.json({ files });
   } catch {
     return NextResponse.json({ error: "Could not list project files." }, { status: 502 });
+  }
+}
+
+export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
+  const { id } = await context.params;
+  const access = await getOwnedSandbox(id);
+  if ("error" in access) return NextResponse.json({ error: access.error }, { status: access.status });
+  let body: { path?: unknown; content?: unknown };
+  try { body = await request.json(); } catch { return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 }); }
+
+  const path = safeProjectPath(body.path);
+  if (!path || typeof body.content !== "string") return NextResponse.json({ error: "A valid path and text content are required." }, { status: 400 });
+  if (Buffer.byteLength(body.content, "utf8") > MAX_FILE_BYTES) return NextResponse.json({ error: "File exceeds the 200 KB editor limit." }, { status: 413 });
+  if (body.content.includes("\0")) return NextResponse.json({ error: "Null bytes are not allowed in text files." }, { status: 400 });
+
+  try {
+    const resolvedPath = await resolveProjectPath(access.sandbox, access.cwd, path);
+    if (!resolvedPath) return NextResponse.json({ error: "File path is outside the project." }, { status: 400 });
+    const exists = await access.sandbox.runCommand({ cmd: "test", args: ["-e", resolvedPath], timeoutMs: 5_000 });
+    if (exists.exitCode === 0) return NextResponse.json({ error: "A file already exists at this path." }, { status: 409 });
+    const parent = resolvedPath.slice(0, resolvedPath.lastIndexOf("/"));
+    const mkdir = await access.sandbox.runCommand({ cmd: "mkdir", args: ["-p", "--", parent], timeoutMs: 5_000 });
+    if (mkdir.exitCode !== 0) return NextResponse.json({ error: "Could not create the destination folder." }, { status: 500 });
+    await access.sandbox.writeFiles([{ path: resolvedPath, content: Buffer.from(body.content, "utf8") }]);
+    return NextResponse.json({ created: true, path }, { status: 201 });
+  } catch {
+    return NextResponse.json({ error: "Could not create this file." }, { status: 500 });
   }
 }
 
@@ -77,24 +102,15 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
   if ("error" in access) return NextResponse.json({ error: access.error }, { status: access.status });
 
   let body: { path?: unknown; content?: unknown };
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
-  }
-
+  try { body = await request.json(); } catch { return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 }); }
   const path = safeProjectPath(body.path);
-  if (!path || typeof body.content !== "string") {
-    return NextResponse.json({ error: "A valid path and text content are required." }, { status: 400 });
-  }
-  if (Buffer.byteLength(body.content, "utf8") > MAX_FILE_BYTES) {
-    return NextResponse.json({ error: "File exceeds the 200 KB editor limit." }, { status: 413 });
-  }
+  if (!path || typeof body.content !== "string") return NextResponse.json({ error: "A valid path and text content are required." }, { status: 400 });
+  if (Buffer.byteLength(body.content, "utf8") > MAX_FILE_BYTES) return NextResponse.json({ error: "File exceeds the 200 KB editor limit." }, { status: 413 });
+  if (body.content.includes("\0")) return NextResponse.json({ error: "Null bytes are not allowed in text files." }, { status: 400 });
 
   try {
     const resolvedPath = await resolveProjectPath(access.sandbox, access.cwd, path);
     if (!resolvedPath) return NextResponse.json({ error: "File path is outside the project." }, { status: 400 });
-
     await access.sandbox.writeFiles([{ path: resolvedPath, content: Buffer.from(body.content, "utf8") }]);
     return NextResponse.json({ saved: true, path });
   } catch {
