@@ -179,7 +179,7 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
     }
 
     const launchCommand = [runtimeConfig.runCommand, ...runtimeConfig.runArgs].map(shellQuote).join(" ");
-    const launchScript = `mkdir -p /tmp && nohup ${launchCommand} > /tmp/repo-preview-preview.log 2>&1 < /dev/null &`;
+    const launchScript = `mkdir -p /tmp && nohup ${launchCommand} > /tmp/repo-preview-preview.log 2>&1 < /dev/null & echo $! > /tmp/repo-preview-preview.pid`;
     await sandbox.runCommand({
       cmd: "bash",
       args: ["-lc", launchScript],
