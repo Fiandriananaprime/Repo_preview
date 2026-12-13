@@ -117,3 +117,25 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
     return NextResponse.json({ error: "Could not save this file." }, { status: 500 });
   }
 }
+
+export async function DELETE(request: Request, context: { params: Promise<{ id: string }> }) {
+  const { id } = await context.params;
+  const access = await getOwnedSandbox(id);
+  if ("error" in access) return NextResponse.json({ error: access.error }, { status: access.status });
+
+  const requestedPath = new URL(request.url).searchParams.get("path");
+  const path = safeProjectPath(requestedPath);
+  if (!path) return NextResponse.json({ error: "A valid project file path is required." }, { status: 400 });
+
+  try {
+    const resolvedPath = await resolveProjectPath(access.sandbox, access.cwd, path);
+    if (!resolvedPath) return NextResponse.json({ error: "File path is outside the project." }, { status: 400 });
+    const isFile = await access.sandbox.runCommand({ cmd: "test", args: ["-f", resolvedPath], timeoutMs: 5_000 });
+    if (isFile.exitCode !== 0) return NextResponse.json({ error: "Only existing files can be deleted." }, { status: 404 });
+    const removed = await access.sandbox.runCommand({ cmd: "rm", args: ["-f", "--", resolvedPath], cwd: access.cwd, timeoutMs: 5_000 });
+    if (removed.exitCode !== 0) return NextResponse.json({ error: "Could not delete this file." }, { status: 500 });
+    return NextResponse.json({ deleted: true, path });
+  } catch {
+    return NextResponse.json({ error: "Could not delete this file." }, { status: 500 });
+  }
+}
