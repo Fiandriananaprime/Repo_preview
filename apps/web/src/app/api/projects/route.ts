@@ -53,7 +53,7 @@ export async function POST(request: Request) {
 
   let installationToken: string | null = null;
   try {
-    const installation = await getGithubInstallationToken(auth.supabase, auth.userId);
+    const installation = await getGithubInstallationToken(auth.userId);
     installationToken = installation?.token ?? null;
   } catch {
     return NextResponse.json({ error: "Could not obtain a GitHub App installation token. Reconnect GitHub and try again." }, { status: 502 });
