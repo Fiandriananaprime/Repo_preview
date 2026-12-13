@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { Sandbox } from "@vercel/sandbox";
 import { getOwnedProject } from "@/lib/project-sandbox";
-import { PREVIEW_IDLE_TIMEOUT_MS } from "@/lib/sandbox";
+import { PREVIEW_IDLE_TIMEOUT_MS, SANDBOX_TIMEOUT_MS } from "@/lib/sandbox";
 
 export const runtime = "nodejs";
 
@@ -15,6 +15,7 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
   if (!preview) return NextResponse.json({ error: "Branch preview not found." }, { status: 404 });
   try {
     const sandbox = await Sandbox.get({ name: preview.sandbox_name });
+    await sandbox.extendTimeout(SANDBOX_TIMEOUT_MS);
     const result = await sandbox.runCommand({ cmd: "tail", args: ["-n", "500", "/tmp/repo-preview-preview.log"], timeoutMs: 5_000 });
     if (result.exitCode !== 0) return NextResponse.json({ logs: "", available: false });
     const expiresAt = new Date(Date.now() + PREVIEW_IDLE_TIMEOUT_MS).toISOString();
