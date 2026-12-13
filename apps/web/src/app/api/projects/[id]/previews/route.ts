@@ -139,7 +139,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const previewKeyName = previewSandboxName(id, previewKey);
   const config = {
     name: previewKeyName,
-    image: "vercel/sandbox/node:22",
+    image: "vercel/sandbox/universal",
     ports: PREVIEW_PORTS,
     networkPolicy: repositoryNetworkPolicy,
     persistent: true,
@@ -262,7 +262,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       cmd: "bash",
       args: ["-lc", `mkdir -p /tmp && nohup ${launchCommand} > /tmp/repo-preview-preview.log 2>&1 < /dev/null & echo $! > /tmp/repo-preview-preview.pid`],
       cwd: directory,
-      env: { ...projectEnv, HOST: "0.0.0.0", HOSTNAME: "0.0.0.0", PORT: String(previewPort) },
+      env: { ...projectEnv, HOST: "0.0.0.0", HOSTNAME: "0.0.0.0", PORT: String(previewPort), ...(runtime.kind === "python" ? { PYTHONPATH: directory } : {}) },
       detached: true,
       timeoutMs: 10_000,
     });
