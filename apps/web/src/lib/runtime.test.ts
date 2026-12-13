@@ -52,6 +52,15 @@ describe("detectNodeRuntime", () => {
     expect(detectNodeRuntime(JSON.stringify({ dependencies: { vite: "^7" } }), [])).toBeNull();
   });
 
+  it("uses Yarn Berry install flags from packageManager metadata", () => {
+    const result = detectNodeRuntime(
+      JSON.stringify({ packageManager: "yarn@4.5.0", scripts: { dev: "vite" }, dependencies: { vite: "^7" } }),
+      ["package.json", "yarn.lock"],
+    );
+    expect(result?.packageManager).toBe("yarn");
+    expect(result?.installArgs).toEqual(["yarn", "install", "--mode=skip-builds", "--immutable"]);
+  });
+
   it("detects Bun lockfiles", () => {
     const result = detectNodeRuntime(
       JSON.stringify({ scripts: { dev: "vite" }, dependencies: { vite: "^7" } }),
