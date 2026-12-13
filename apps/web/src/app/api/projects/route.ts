@@ -33,7 +33,7 @@ export async function GET() {
 export async function POST(request: Request) {
   const auth = await getUser();
   if (!auth) return NextResponse.json({ error: "Authentication required." }, { status: 401 });
-  if (!(await allowRequest(auth.supabase, "import", 5, 60_000))) {
+  if (!(await allowRequest(auth.userId, "import", 5, 60_000))) {
     return NextResponse.json({ error: "Too many import attempts. Wait a minute and try again." }, { status: 429 });
   }
 
