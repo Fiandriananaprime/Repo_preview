@@ -62,6 +62,10 @@ export async function DELETE(_request: Request, context: { params: Promise<{ id:
         return NextResponse.json({ error: "Could not delete this branch Sandbox." }, { status: 502 });
       }
     }
+    const { error: screenshotError } = await access.supabase.storage
+      .from("project-screenshots")
+      .remove([`${id}/branches/${previewId}/latest.png`]);
+    if (screenshotError) return NextResponse.json({ error: "Sandbox deleted but its screenshot could not be removed." }, { status: 502 });
     const { error } = await access.supabase
       .from("project_previews")
       .delete()
