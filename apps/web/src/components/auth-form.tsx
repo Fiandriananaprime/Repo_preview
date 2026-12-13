@@ -71,7 +71,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
           </form>
           <p className="mt-6 text-center text-xs text-slate-500">{isSignup ? "Already have an account?" : "New to Repo Preview?"} <Link href={isSignup ? "/login" : "/signup"} className="font-semibold text-[#72f5d1] hover:underline">{isSignup ? "Sign in" : "Create an account"}</Link></p>
         </div>
-        <p className="mt-5 text-center text-[10px] leading-relaxed text-slate-600">By continuing, you agree to our Terms of Service and Privacy Policy.</p>
+        <p className="mt-5 text-center text-[10px] leading-relaxed text-slate-600"><Link href="/help" className="hover:text-slate-400">Help & support</Link><span className="mx-2">·</span><a href="https://github.com/Fiandriananaprime/Repo_preview/blob/main/LICENSE" target="_blank" rel="noreferrer" className="hover:text-slate-400">Apache-2.0 license</a></p>
       </div>
     </main>
   );
