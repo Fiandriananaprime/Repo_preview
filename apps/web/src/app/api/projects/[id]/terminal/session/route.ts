@@ -18,10 +18,9 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
 
   try {
     const token = decryptEnvironmentValue(access.session.terminal_token_encrypted);
-    const ticketResponse = await fetch(access.sandbox.domain(TERMINAL_PORT), {
+    const ticketResponse = await fetch(new URL("/session-ticket", access.sandbox.domain(TERMINAL_PORT)), {
       method: "POST",
-      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "issue-ticket" }),
+      headers: { Authorization: `Bearer ${token}` },
       cache: "no-store",
       signal: AbortSignal.timeout(5_000),
     });
