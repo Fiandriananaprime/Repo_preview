@@ -12,14 +12,15 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
   const userId = auth?.claims?.sub;
   if (authError || typeof userId !== "string") return NextResponse.json({ error: "Authentication required." }, { status: 401 });
 
-  const { data: project, error: projectError } = await supabase.from("projects").select("id").eq("id", id).single();
+  const { data: project, error: projectError } = await supabase.from("projects").select("id,repository_name").eq("id", id).single();
   if (projectError || !project) return NextResponse.json({ error: "Project not found." }, { status: 404 });
   const { data: session, error: sessionError } = await supabase.from("sandbox_sessions").select("id,sandbox_name,status").eq("project_id", id).single();
   if (sessionError || !session) return NextResponse.json({ error: "Sandbox not found for this project." }, { status: 404 });
 
   try {
     const sandbox = await getProjectSandbox(id);
-    const manifest = await sandbox.runCommand({ cmd: "cat", args: ["package.json"], cwd: SANDBOX_CWD, timeoutMs: 10_000 });
+    const projectDirectory = `${SANDBOX_CWD}/${project.repository_name}`;
+    const manifest = await sandbox.runCommand({ cmd: "cat", args: ["package.json"], cwd: projectDirectory, timeoutMs: 10_000 });
     if (manifest.exitCode !== 0) return NextResponse.json({ error: "This repository does not contain a readable package.json. Only Node.js projects are supported currently." }, { status: 422 });
     let packageJson: { scripts?: Record<string, string>; dependencies?: Record<string, string>; devDependencies?: Record<string, string> };
     try { packageJson = JSON.parse(await manifest.stdout()); } catch { return NextResponse.json({ error: "The repository package.json is invalid." }, { status: 422 }); }
@@ -31,7 +32,7 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
     const install = await sandbox.runCommand({
       cmd: "npm",
       args: ["install", "--ignore-scripts", "--no-audit", "--no-fund"],
-      cwd: SANDBOX_CWD,
+      cwd: projectDirectory,
       timeoutMs: 45_000,
     });
     if (install.exitCode !== 0) {
