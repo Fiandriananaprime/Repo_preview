@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getOwnedSandbox, resolveProjectPath, safeProjectPath } from "@/lib/project-sandbox";
+import { getOwnedSandbox, resolveProjectDirectory, resolveProjectPath, safeProjectPath } from "@/lib/project-sandbox";
 
 export const runtime = "nodejs";
 export const maxDuration = 30;
@@ -12,6 +12,29 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   if ("error" in access) return NextResponse.json({ error: access.error }, { status: access.status });
 
   const url = new URL(request.url);
+  const requestedDirectory = url.searchParams.get("directory");
+  if (requestedDirectory !== null) {
+    const directory = requestedDirectory === "." ? "." : safeProjectPath(requestedDirectory);
+    if (directory === null) return NextResponse.json({ error: "Invalid directory path." }, { status: 400 });
+    try {
+      const resolvedDirectory = await resolveProjectDirectory(access.sandbox, access.cwd, directory);
+      if (!resolvedDirectory) return NextResponse.json({ error: "Directory not found or outside the project." }, { status: 404 });
+      const result = await access.sandbox.runCommand({
+        cmd: "find",
+        args: [".", "-mindepth", "1", "-maxdepth", "1", "!", "-name", ".git", "!", "-name", "node_modules", "-printf", "%f\\t%y\\n"],
+        cwd: resolvedDirectory,
+        timeoutMs: 5_000,
+      });
+      if (result.exitCode !== 0) return NextResponse.json({ error: "Could not list this directory." }, { status: 502 });
+      const entries = (await result.stdout()).split("\\n").filter(Boolean).map((line) => {
+        const [name, kind] = line.split("\\t");
+        return { name, path: directory === "." ? name : `${directory}/${name}`, type: kind === "d" ? "directory" : "file" };
+      }).sort((a, b) => Number(b.type === "directory") - Number(a.type === "directory") || a.name.localeCompare(b.name));
+      return NextResponse.json({ directory, entries });
+    } catch {
+      return NextResponse.json({ error: "Could not list this directory." }, { status: 502 });
+    }
+  }
   const requestedPath = url.searchParams.get("path");
   if (requestedPath) {
     const path = safeProjectPath(requestedPath);
