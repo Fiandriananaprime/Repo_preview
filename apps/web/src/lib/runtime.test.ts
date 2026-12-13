@@ -33,10 +33,10 @@ describe("detectNodeRuntime", () => {
   it("ignores custom ports that the Sandbox did not expose", () => {
     const result = detectNodeRuntime(
       JSON.stringify({ scripts: { dev: "astro dev --port 4322" }, dependencies: { astro: "^5" } }),
-      ["package.json", ".yarnrc.yml"],
+      ["package.json", ".yarnrc.yml", "yarn.lock"],
     );
     expect(result).toMatchObject({ framework: "astro", port: 4321 });
-    expect(result?.installArgs).toEqual(["yarn", "install", "--ignore-scripts"]);
+    expect(result?.installArgs).toEqual(["yarn", "install", "--ignore-scripts", "--immutable"]);
   });
 
   it("accepts an explicit port when it is exposed", () => {
