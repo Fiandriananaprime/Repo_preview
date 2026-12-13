@@ -14,7 +14,7 @@ export async function getOwnedProject(projectId: string) {
 
   const { data: project, error } = await supabase
     .from("projects")
-    .select("id,repository_name,repository_owner,owner_id,default_branch")
+    .select("id,repository_name,repository_owner,owner_id,default_branch,is_private")
     .eq("id", projectId)
     .single();
   if (error || !project) return { error: "Project not found.", status: 404 } as const;
