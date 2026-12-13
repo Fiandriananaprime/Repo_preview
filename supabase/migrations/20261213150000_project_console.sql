@@ -61,6 +61,7 @@ create table if not exists public.api_rate_limits (
 );
 
 alter table public.api_rate_limits enable row level security;
+grant select, insert, update, delete on public.api_rate_limits to service_role;
 
 drop function if exists public.consume_rate_limit(text, integer, integer);
 
@@ -109,8 +110,6 @@ revoke all on function public.consume_rate_limit(uuid, text, integer, integer) f
 grant execute on function public.consume_rate_limit(uuid, text, integer, integer) to service_role;
 
 
-revoke all on function public.consume_rate_limit(text, integer, integer) from public;
-grant execute on function public.consume_rate_limit(text, integer, integer) to authenticated;
 
 -- GitHub App installation ownership. Private repository tokens are created on demand
 -- and are never stored in the database.
