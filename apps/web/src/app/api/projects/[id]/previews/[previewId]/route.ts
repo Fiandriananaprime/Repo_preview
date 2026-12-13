@@ -51,13 +51,17 @@ export async function DELETE(_request: Request, context: { params: Promise<{ id:
   if ("error" in access) return NextResponse.json({ error: access.error }, { status: access.status });
 
   try {
-    const sandbox = await Sandbox.get({ name: access.preview.sandbox_name });
-    await sandbox.stop().catch(() => undefined);
-    await sandbox.delete();
+    try {
+      const sandbox = await Sandbox.get({ name: access.preview.sandbox_name });
+      await sandbox.stop().catch(() => undefined);
+      await sandbox.delete();
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : "";
+      if (!/not found|404|does not exist|expired/i.test(message)) {
+        return NextResponse.json({ error: "Could not delete this branch Sandbox." }, { status: 502 });
+      }
+    }
     const { error } = await access.supabase.from("project_previews").delete().eq("id", previewId).eq("project_id", id);
     if (error) return NextResponse.json({ error: "Sandbox deleted but preview metadata could not be removed." }, { status: 500 });
     return NextResponse.json({ deleted: true });
-  } catch {
-    return NextResponse.json({ error: "Could not delete this branch preview." }, { status: 502 });
-  }
 }
