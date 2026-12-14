@@ -11,6 +11,7 @@ import { recordPreviewUsage, writeProjectNotification } from "@/lib/project-tele
 import { TERMINAL_PORT, TERMINAL_SERVER_SOURCE } from "@/lib/terminal-server-source";
 import {
   ensureRepositoryDirectory,
+  ensureSandboxRoot,
   extendSandboxTimeout,
   getProjectSandbox,
   PREVIEW_IDLE_TIMEOUT_MS,
@@ -170,6 +171,7 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
       }
     }
 
+    await ensureSandboxRoot(sandbox);
     const resumed = await sandbox.runCommand({ cmd: "true", args: [], timeoutMs: 5_000 });
     if (resumed.exitCode !== 0) throw new PreviewStartupError("Could not resume this project Sandbox.", 502);
     await extendSandboxTimeout(sandbox);
