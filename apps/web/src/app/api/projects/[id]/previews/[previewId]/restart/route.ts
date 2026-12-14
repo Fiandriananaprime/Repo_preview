@@ -8,11 +8,11 @@ import { getOwnedProject } from "@/lib/project-sandbox";
 import { recordPreviewUsage, writeProjectNotification } from "@/lib/project-telemetry";
 import { allowRequest } from "@/lib/request-guard";
 import {
+  extendSandboxTimeout,
   PREVIEW_IDLE_TIMEOUT_MS,
   positiveSandboxLimit,
   repositoryNetworkPolicy,
   SANDBOX_CWD,
-  SANDBOX_TIMEOUT_MS,
   waitForSandboxPort,
 } from "@/lib/sandbox";
 import { TERMINAL_PORT, TERMINAL_SERVER_SOURCE } from "@/lib/terminal-server-source";
@@ -66,7 +66,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     sandbox = await Sandbox.get({ name: preview.sandbox_name });
     const resumed = await sandbox.runCommand({ cmd: "true", args: [], timeoutMs: 5_000 });
     if (resumed.exitCode !== 0) throw new Error("Could not resume the branch Sandbox.");
-    await sandbox.extendTimeout(SANDBOX_TIMEOUT_MS);
+    await extendSandboxTimeout(sandbox);
     await sandbox.update({ networkPolicy: "deny-all" });
 
     const directory = `${SANDBOX_CWD}/${access.project.repository_name}`;
