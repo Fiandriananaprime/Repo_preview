@@ -193,6 +193,9 @@ export function describeSandboxError(error: unknown) {
   if (!message) {
     return "Could not create the isolated repository sandbox. Check the Vercel Sandbox configuration and try again.";
   }
+  if (normalized.includes("snapshot") && (normalized.includes("storage") || normalized.includes("usage limit"))) {
+    return `Vercel Snapshots Storage is full for this plan: ${message} Delete unused Sandboxes in the Vercel dashboard, because each one keeps its snapshot, or upgrade the plan. Then retry the import.`;
+  }
   if (normalized.includes("maximum") || normalized.includes("limit") || normalized.includes("quota")) {
     return `Vercel Sandbox limit reached: ${message}. Stop another preview, or wait until a running sandbox expires, then retry the import.`;
   }
