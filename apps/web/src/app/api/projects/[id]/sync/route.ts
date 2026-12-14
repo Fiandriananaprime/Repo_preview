@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getGithubInstallationToken } from "@/lib/github-app";
-import { getProjectSandbox, repositoryNetworkPolicy, SANDBOX_CWD } from "@/lib/sandbox";
+import { getProjectSandbox, previewNetworkPolicy, repositoryNetworkPolicy, SANDBOX_CWD } from "@/lib/sandbox";
 import { writeProjectNotification } from "@/lib/project-telemetry";
 
 export const runtime = "nodejs";
@@ -76,7 +76,8 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
       await writeProjectNotification(supabase, { ownerId: userId, projectId: id, type: "sync_completed", title: "Repository synchronized", message: `${project.name} is now up to date with ${project.default_branch}. Revision ${sha.slice(0, 7)}.` });
       return NextResponse.json({ synced: true, sha });
     } finally {
-      await sandbox.update({ networkPolicy: "deny-all" });
+      // The preview keeps running after a sync, so it must keep outbound access.
+      await sandbox.update({ networkPolicy: previewNetworkPolicy() });
     }
   } catch (error) {
     await writeProjectNotification(supabase, { ownerId: userId, projectId: id, type: "sync_failed", title: "Repository sync failed", message: error instanceof Error ? error.message : "Could not sync this repository." });

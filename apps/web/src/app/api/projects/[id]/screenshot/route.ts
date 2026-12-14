@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getOwnedProject, getOwnedSandbox } from "@/lib/project-sandbox";
-import { extendSandboxTimeout, PREVIEW_IDLE_TIMEOUT_MS, screenshotNetworkPolicy } from "@/lib/sandbox";
+import { extendSandboxTimeout, PREVIEW_IDLE_TIMEOUT_MS, previewNetworkPolicy, screenshotNetworkPolicy } from "@/lib/sandbox";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -109,6 +109,7 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
   } catch {
     return NextResponse.json({ error: "Screenshot capture failed. Verify that the preview is reachable and Chromium can start." }, { status: 502 });
   } finally {
-    await access.sandbox.update({ networkPolicy: "deny-all" }).catch(() => undefined);
+    // The preview keeps running after a capture, so it must keep outbound access.
+    await access.sandbox.update({ networkPolicy: previewNetworkPolicy() }).catch(() => undefined);
   }
 }
