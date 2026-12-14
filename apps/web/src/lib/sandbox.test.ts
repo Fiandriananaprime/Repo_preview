@@ -81,6 +81,12 @@ describe("describeSandboxError", () => {
     expect(describeSandboxError(new Error("Sandbox name already exists"))).toContain("already exists");
   });
 
+  it("explains a full snapshot storage", () => {
+    const message = describeSandboxError(new Error("Status code 402 is not ok: Hobby plan usage limit exceeded for Snapshots Storage"));
+    expect(message).toContain("Snapshots Storage is full");
+    expect(message).toContain("Delete unused Sandboxes in the Vercel dashboard");
+  });
+
   it("keeps the generic hint when the error is empty", () => {
     expect(describeSandboxError(undefined)).toContain("Check the Vercel Sandbox configuration");
   });

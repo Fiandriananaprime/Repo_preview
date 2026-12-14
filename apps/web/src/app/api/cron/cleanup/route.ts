@@ -102,6 +102,27 @@ export async function GET(request: Request) {
     }
   }
 
+  // A failed preview start leaves a stopped Sandbox behind. Its snapshot still
+  // counts against Snapshots Storage, so remove it after a day.
+  const failedBefore = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString();
+  const { data: failedSessions, error: failedError } = await supabase
+    .from("sandbox_sessions")
+    .select("id,sandbox_name")
+    .eq("status", "failed")
+    .lt("updated_at", failedBefore)
+    .limit(100);
+
+  if (!failedError) {
+    for (const session of failedSessions ?? []) {
+      try {
+        await deleteSandboxIfPresent(session.sandbox_name);
+        cleaned.push(session.id);
+      } catch {
+        failures.push(session.id);
+      }
+    }
+  }
+
   const { data: expiredBranches, error: branchError } = await supabase
     .from("project_previews")
     .select("id,sandbox_name,project_id,owner_id,source_ref,source_type,started_at")
