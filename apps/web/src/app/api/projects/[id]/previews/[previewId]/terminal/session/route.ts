@@ -4,7 +4,7 @@ import { decryptEnvironmentValue } from "@/lib/env-secrets";
 import { getOwnedProject } from "@/lib/project-sandbox";
 import { allowRequest } from "@/lib/request-guard";
 import { TERMINAL_PORT } from "@/lib/terminal-server-source";
-import { SANDBOX_TIMEOUT_MS } from "@/lib/sandbox";
+import { extendSandboxTimeout } from "@/lib/sandbox";
 
 export const runtime = "nodejs";
 
@@ -24,7 +24,7 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
     const sandbox = await Sandbox.get({ name: preview.sandbox_name });
     const resumed = await sandbox.runCommand({ cmd: "true", args: [], timeoutMs: 5_000 });
     if (resumed.exitCode !== 0) return NextResponse.json({ error: "Could not resume branch Sandbox. Restart the preview first." }, { status: 502 });
-    await sandbox.extendTimeout(SANDBOX_TIMEOUT_MS);
+    await extendSandboxTimeout(sandbox);
     const ticketResponse = await fetch(new URL("/session-ticket", sandbox.domain(TERMINAL_PORT)), {
       method: "POST",
       headers: { Authorization: `Bearer ${token}` },

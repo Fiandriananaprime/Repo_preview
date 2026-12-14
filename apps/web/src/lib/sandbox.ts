@@ -32,6 +32,26 @@ export function positiveSandboxLimit(name: string, fallback: number, maximum: nu
     : fallback;
 }
 
+/**
+ * Extends a sandbox session, but never fails the request when the plan's
+ * maximum runtime is already reached.
+ *
+ * Vercel Sandbox adds the duration to the live session, so a later extension
+ * can go past the limit (45 minutes on the Hobby plan) and the API refuses it.
+ * A refused extension only means the sandbox keeps its current deadline.
+ */
+export async function extendSandboxTimeout(sandbox: Sandbox, duration = SANDBOX_TIMEOUT_MS) {
+  for (const attempt of [duration, 10 * 60 * 1000, 2 * 60 * 1000]) {
+    try {
+      await sandbox.extendTimeout(attempt);
+      return true;
+    } catch {
+      // The sandbox may already be at the maximum runtime for this plan.
+    }
+  }
+  return false;
+}
+
 export async function waitForSandboxPort(sandbox: Sandbox, port: number, attempts = 12) {
   if (!PREVIEW_PORTS.includes(port)) return false;
   for (let attempt = 0; attempt < attempts; attempt += 1) {

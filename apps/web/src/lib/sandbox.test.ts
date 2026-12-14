@@ -1,0 +1,44 @@
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("@vercel/sandbox", () => ({ Sandbox: {} }));
+
+import { extendSandboxTimeout, SANDBOX_TIMEOUT_MS } from "./sandbox";
+
+type Extendable = Parameters<typeof extendSandboxTimeout>[0];
+
+function sandboxWith(extend: (duration: number) => Promise<void>) {
+  return { extendTimeout: extend } as unknown as Extendable;
+}
+
+describe("extendSandboxTimeout", () => {
+  it("extends the session when the plan allows it", async () => {
+    const calls: number[] = [];
+    const sandbox = sandboxWith(async (duration) => {
+      calls.push(duration);
+    });
+
+    await expect(extendSandboxTimeout(sandbox)).resolves.toBe(true);
+    expect(calls).toEqual([SANDBOX_TIMEOUT_MS]);
+  });
+
+  it("retries with a smaller extension when the maximum runtime is reached", async () => {
+    const calls: number[] = [];
+    const sandbox = sandboxWith(async (duration) => {
+      calls.push(duration);
+      if (duration > 10 * 60 * 1000) {
+        throw new Error("Status code 400 is not ok: Failed to extend timeout: extension would exceed maximum execution timeout");
+      }
+    });
+
+    await expect(extendSandboxTimeout(sandbox)).resolves.toBe(true);
+    expect(calls).toEqual([SANDBOX_TIMEOUT_MS, 10 * 60 * 1000]);
+  });
+
+  it("does not fail the request when every extension is refused", async () => {
+    const sandbox = sandboxWith(async () => {
+      throw new Error("Sandbox stopped");
+    });
+
+    await expect(extendSandboxTimeout(sandbox)).resolves.toBe(false);
+  });
+});

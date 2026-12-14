@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getOwnedProject } from "@/lib/project-sandbox";
-import { getProjectSandbox, PREVIEW_IDLE_TIMEOUT_MS, SANDBOX_TIMEOUT_MS } from "@/lib/sandbox";
+import { extendSandboxTimeout, getProjectSandbox, PREVIEW_IDLE_TIMEOUT_MS } from "@/lib/sandbox";
 
 export const runtime = "nodejs";
 export const maxDuration = 20;
@@ -21,7 +21,7 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
 
   try {
     const sandbox = await getProjectSandbox(id);
-    await sandbox.extendTimeout(SANDBOX_TIMEOUT_MS);
+    await extendSandboxTimeout(sandbox);
     const result = await sandbox.runCommand({
       cmd: "tail",
       args: ["-c", String(MAX_LOG_BYTES), LOG_PATH],
