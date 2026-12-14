@@ -52,6 +52,24 @@ export async function extendSandboxTimeout(sandbox: Sandbox, duration = SANDBOX_
   return false;
 }
 
+/**
+ * Makes sure the sandbox work directory exists.
+ *
+ * The Sandbox SDK runs commands in /vercel/sandbox by default. When a sandbox
+ * is recreated without its files, that directory is missing and every command
+ * fails with "chdir /vercel/sandbox: no such file or directory". Commands that
+ * only need the directory itself must run from "/".
+ */
+export async function ensureSandboxRoot(sandbox: Sandbox) {
+  const result = await sandbox.runCommand({
+    cmd: "mkdir",
+    args: ["-p", SANDBOX_CWD],
+    cwd: "/",
+    timeoutMs: 5_000,
+  });
+  return result.exitCode === 0;
+}
+
 type RepositorySource = {
   owner: string;
   name: string;
@@ -68,8 +86,9 @@ type RepositorySource = {
  * it first; otherwise Vercel answers "chdir ...: no such file or directory".
  */
 export async function ensureRepositoryDirectory(sandbox: Sandbox, repository: RepositorySource) {
+  await ensureSandboxRoot(sandbox);
   const directory = `${SANDBOX_CWD}/${repository.name}`;
-  const existing = await sandbox.runCommand({ cmd: "realpath", args: ["-e", directory], timeoutMs: 5_000 });
+  const existing = await sandbox.runCommand({ cmd: "realpath", args: ["-e", directory], cwd: "/", timeoutMs: 5_000 });
   if (existing.exitCode === 0) return directory;
 
   await sandbox.update({ networkPolicy: repositoryNetworkPolicy });
