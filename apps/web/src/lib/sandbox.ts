@@ -52,6 +52,58 @@ export async function extendSandboxTimeout(sandbox: Sandbox, duration = SANDBOX_
   return false;
 }
 
+type RepositorySource = {
+  owner: string;
+  name: string;
+  branch: string;
+  token?: string;
+};
+
+/**
+ * Returns the project directory inside the sandbox, and clones the repository
+ * when the persistent sandbox no longer has it.
+ *
+ * A persistent sandbox keeps its files, but it can be recreated, and an earlier
+ * clone can fail. Commands that use the project directory must therefore check
+ * it first; otherwise Vercel answers "chdir ...: no such file or directory".
+ */
+export async function ensureRepositoryDirectory(sandbox: Sandbox, repository: RepositorySource) {
+  const directory = `${SANDBOX_CWD}/${repository.name}`;
+  const existing = await sandbox.runCommand({ cmd: "realpath", args: ["-e", directory], timeoutMs: 5_000 });
+  if (existing.exitCode === 0) return directory;
+
+  await sandbox.update({ networkPolicy: repositoryNetworkPolicy });
+  try {
+    const basic = repository.token
+      ? Buffer.from(`x-access-token:${repository.token}`).toString("base64")
+      : null;
+    const clone = await sandbox.runCommand({
+      cmd: "git",
+      args: [
+        "clone",
+        "--depth=1",
+        "--branch",
+        repository.branch,
+        `https://github.com/${repository.owner}/${repository.name}.git`,
+        directory,
+      ],
+      cwd: SANDBOX_CWD,
+      env: basic
+        ? {
+            GIT_TERMINAL_PROMPT: "0",
+            GIT_CONFIG_COUNT: "1",
+            GIT_CONFIG_KEY_0: "http.https://github.com/.extraheader",
+            GIT_CONFIG_VALUE_0: `AUTHORIZATION: basic ${basic}`,
+          }
+        : { GIT_TERMINAL_PROMPT: "0" },
+      timeoutMs: 45_000,
+    });
+    return clone.exitCode === 0 ? directory : null;
+  } finally {
+    await sandbox.update({ networkPolicy: "deny-all" }).catch(() => undefined);
+  }
+}
+
 export async function waitForSandboxPort(sandbox: Sandbox, port: number, attempts = 12) {
   if (!PREVIEW_PORTS.includes(port)) return false;
   for (let attempt = 0; attempt < attempts; attempt += 1) {

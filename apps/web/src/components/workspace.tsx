@@ -30,6 +30,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
+import { PreviewStartupDialog } from "@/components/preview-startup-dialog";
 
 type ProjectNotification = { id: string; project_id: string | null; notification_type: string; title: string; message: string; read_at: string | null; created_at: string };
 
@@ -42,7 +43,7 @@ type Project = {
   default_branch: string;
   created_at: string;
   thumbnail_url?: string | null;
-  sandbox_sessions?: { id: string; status: string; preview_url: string | null; preview_port?: number | null; expires_at?: string | null }[];
+  sandbox_sessions?: { id: string; status: string; startup_stage?: string | null; preview_url: string | null; preview_port?: number | null; expires_at?: string | null }[];
 };
 
 const guides = [
@@ -76,6 +77,8 @@ export function Workspace({ userName }: { userName: string }) {
   const [selectedFile, setSelectedFile] = useState("");
   const [fileContent, setFileContent] = useState("");
   const [fileBusy, setFileBusy] = useState(false);
+  const [startup, setStartup] = useState<{ projectId: string; projectName: string } | null>(null);
+  const [startupError, setStartupError] = useState("");
 
   const initial = userName.slice(0, 1).toUpperCase();
   const activeCount = projects.filter((project) =>
@@ -145,6 +148,23 @@ export function Workspace({ userName }: { userName: string }) {
     return () => window.clearInterval(timer);
   }, [loadNotifications, loadProjects]);
 
+  const refreshSessions = useCallback(async () => {
+    try {
+      const response = await fetch("/api/projects", { cache: "no-store" });
+      if (!response.ok) return;
+      const data = await response.json();
+      setProjects(data.projects || []);
+    } catch {
+      // Keep the current list; the next refresh can retry.
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!startup) return;
+    const timer = window.setInterval(() => void refreshSessions(), 1_500);
+    return () => window.clearInterval(timer);
+  }, [refreshSessions, startup]);
+
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
       if (event.key === "Escape") {
@@ -189,13 +209,17 @@ export function Workspace({ userName }: { userName: string }) {
   }
 
   async function preview(id: string) {
+    const target = projects.find((item) => item.id === id);
     setBusy(id);
     setError("");
     setNotice("");
+    setStartupError("");
+    setStartup({ projectId: id, projectName: target?.name || "This project" });
     try {
       const response = await fetch(`/api/projects/${id}/preview`, { method: "POST" });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not start preview.");
+      setStartup(null);
       setNotice("Preview started.");
       await loadProjects();
       if (data.previewUrl) window.open(data.previewUrl, "_blank", "noopener,noreferrer");
@@ -205,7 +229,8 @@ export function Workspace({ userName }: { userName: string }) {
           .catch(() => undefined);
       }, 5_000);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not start preview.");
+      setStartupError(cause instanceof Error ? cause.message : "Could not start preview.");
+      void refreshSessions();
     } finally {
       setBusy(null);
     }
@@ -1033,6 +1058,23 @@ export function Workspace({ userName }: { userName: string }) {
           </form>
         </div>
       )}
+
+      <PreviewStartupDialog
+        open={Boolean(startup)}
+        projectName={startup?.projectName ?? ""}
+        stage={projects.find((item) => item.id === startup?.projectId)?.sandbox_sessions?.[0]?.startup_stage ?? null}
+        error={startupError}
+        onClose={() => {
+          setStartup(null);
+          setStartupError("");
+        }}
+        onRetry={startupError ? () => {
+          const id = startup?.projectId;
+          setStartup(null);
+          setStartupError("");
+          if (id) void preview(id);
+        } : undefined}
+      />
     </main>
   );
 }

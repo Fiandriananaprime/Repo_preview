@@ -10,6 +10,7 @@ import { getGithubInstallationToken } from "@/lib/github-app";
 import { recordPreviewUsage, writeProjectNotification } from "@/lib/project-telemetry";
 import { TERMINAL_PORT, TERMINAL_SERVER_SOURCE } from "@/lib/terminal-server-source";
 import {
+  ensureRepositoryDirectory,
   extendSandboxTimeout,
   getProjectSandbox,
   PREVIEW_IDLE_TIMEOUT_MS,
@@ -173,7 +174,16 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
     if (resumed.exitCode !== 0) throw new PreviewStartupError("Could not resume this project Sandbox.", 502);
     await extendSandboxTimeout(sandbox);
     await sandbox.update({ networkPolicy: "deny-all" });
-    const projectDirectory = `${SANDBOX_CWD}/${project.repository_name}`;
+    await supabase.from("sandbox_sessions").update({ startup_stage: "cloning" }).eq("id", session.id);
+    const projectDirectory = await ensureRepositoryDirectory(sandbox, {
+      owner: project.repository_owner,
+      name: project.repository_name,
+      branch: project.default_branch,
+      token: project.is_private ? (await getGithubInstallationToken(userId))?.token : undefined,
+    });
+    if (!projectDirectory) {
+      throw new PreviewStartupError("Could not clone this repository into its Sandbox. Check that the repository is public, or reconnect the GitHub App for private repositories.", 502);
+    }
     const [manifestResult, requirementsResult, pyprojectResult] = await Promise.all([
       sandbox.runCommand({ cmd: "cat", args: ["package.json"], cwd: projectDirectory, timeoutMs: 5_000 }),
       sandbox.runCommand({ cmd: "cat", args: ["requirements.txt"], cwd: projectDirectory, timeoutMs: 5_000 }),

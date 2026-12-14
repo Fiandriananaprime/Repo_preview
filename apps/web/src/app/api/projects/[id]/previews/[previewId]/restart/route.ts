@@ -5,14 +5,15 @@ import { Sandbox } from "@vercel/sandbox";
 import { decryptEnvironmentRows, decryptEnvironmentValue, encryptEnvironmentValue } from "@/lib/env-secrets";
 import { detectRuntime } from "@/lib/runtime";
 import { getOwnedProject } from "@/lib/project-sandbox";
+import { getGithubInstallationToken } from "@/lib/github-app";
 import { recordPreviewUsage, writeProjectNotification } from "@/lib/project-telemetry";
 import { allowRequest } from "@/lib/request-guard";
 import {
+  ensureRepositoryDirectory,
   extendSandboxTimeout,
   PREVIEW_IDLE_TIMEOUT_MS,
   positiveSandboxLimit,
   repositoryNetworkPolicy,
-  SANDBOX_CWD,
   waitForSandboxPort,
 } from "@/lib/sandbox";
 import { TERMINAL_PORT, TERMINAL_SERVER_SOURCE } from "@/lib/terminal-server-source";
@@ -69,7 +70,13 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     await extendSandboxTimeout(sandbox);
     await sandbox.update({ networkPolicy: "deny-all" });
 
-    const directory = `${SANDBOX_CWD}/${access.project.repository_name}`;
+    const directory = await ensureRepositoryDirectory(sandbox, {
+      owner: access.project.repository_owner,
+      name: access.project.repository_name,
+      branch: access.project.default_branch,
+      token: access.project.is_private ? (await getGithubInstallationToken(access.userId))?.token : undefined,
+    });
+    if (!directory) throw new Error("Could not clone this repository into its Sandbox. Check that the repository is public, or reconnect the GitHub App for private repositories.");
     const [manifest, requirements, pyproject] = await Promise.all([
       sandbox.runCommand({ cmd: "cat", args: ["package.json"], cwd: directory, timeoutMs: 5_000 }),
       sandbox.runCommand({ cmd: "cat", args: ["requirements.txt"], cwd: directory, timeoutMs: 5_000 }),
