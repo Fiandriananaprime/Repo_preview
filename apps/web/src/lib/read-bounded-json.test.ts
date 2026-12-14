@@ -13,6 +13,17 @@ describe("readBoundedJson", () => {
       .resolves.toEqual({ ok: true, data: { ok: true } });
   });
 
+  it("accepts a request with a numeric content-length header under the limit", async () => {
+    const request = new Request("https://example.test/api", {
+      method: "POST",
+      headers: { "content-type": "application/json", "content-length": "2" },
+      body: "{}",
+    });
+
+    await expect(readBoundedJson(request, 100))
+      .resolves.toEqual({ ok: true, data: {} });
+  });
+
   it("rejects a request whose declared content length exceeds the limit", async () => {
     const request = new Request("https://example.test/api", {
       method: "POST",

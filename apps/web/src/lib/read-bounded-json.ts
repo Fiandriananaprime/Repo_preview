@@ -4,7 +4,7 @@ export type BoundedBodyResult =
 
 export async function readBoundedText(request: Request, maxBytes: number): Promise<BoundedBodyResult> {
   const contentLength = request.headers.get("content-length");
-  if (contentLength && (!/^\\d+$/.test(contentLength) || Number(contentLength) > maxBytes)) {
+  if (contentLength && (!/^\d+$/.test(contentLength) || Number(contentLength) > maxBytes)) {
     return { ok: false, reason: "too_large" };
   }
   if (!request.body) return { ok: false, reason: "invalid" };
