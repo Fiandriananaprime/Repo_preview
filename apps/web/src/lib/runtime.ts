@@ -96,9 +96,12 @@ export function detectNodeRuntime(packageJson: string, fileNames: string[]): Run
       break;
     default:
       installCommand = "npm";
+      // --legacy-peer-deps keeps installs working when a dependency declares a
+      // peer range that the project's newer package exceeds (for example
+      // eslint 10 against plugins that stop at eslint 9).
       installArgs = files.has("package-lock.json")
-        ? ["ci", "--ignore-scripts", "--no-audit", "--no-fund"]
-        : ["install", "--ignore-scripts", "--no-audit", "--no-fund"];
+        ? ["ci", "--ignore-scripts", "--no-audit", "--no-fund", "--legacy-peer-deps"]
+        : ["install", "--ignore-scripts", "--no-audit", "--no-fund", "--legacy-peer-deps"];
   }
 
   const runCommand = packageManager === "npm" ? "npm" : packageManager === "pnpm" ? "corepack" : packageManager === "yarn" ? "corepack" : "npx";
