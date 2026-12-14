@@ -180,3 +180,27 @@ export const screenshotNetworkPolicy = {
     "playwright.azureedge.net",
   ],
 };
+
+/**
+ * Turns a Sandbox API failure into a message the user can act on.
+ *
+ * The API reason is kept in the message: "check the configuration" alone hides
+ * the real cause, for example a plan limit or an existing sandbox name.
+ */
+export function describeSandboxError(error: unknown) {
+  const message = error instanceof Error ? error.message.trim() : "";
+  const normalized = message.toLowerCase();
+  if (!message) {
+    return "Could not create the isolated repository sandbox. Check the Vercel Sandbox configuration and try again.";
+  }
+  if (normalized.includes("maximum") || normalized.includes("limit") || normalized.includes("quota")) {
+    return `Vercel Sandbox limit reached: ${message}. Stop another preview, or wait until a running sandbox expires, then retry the import.`;
+  }
+  if (normalized.includes("already exists") || normalized.includes("conflict")) {
+    return `A Sandbox with this name already exists: ${message}. Delete that Sandbox in Vercel, then retry the import.`;
+  }
+  if (normalized.includes("unauthorized") || normalized.includes("forbidden") || normalized.includes("credential") || normalized.includes("token")) {
+    return `Vercel refused access to Sandbox: ${message}. Verify the Vercel Sandbox credentials of this deployment.`;
+  }
+  return `Could not create the isolated repository sandbox: ${message}`;
+}

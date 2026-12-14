@@ -5,7 +5,7 @@ import { Sandbox } from "@vercel/sandbox";
 import { createClient } from "@/lib/supabase/server";
 import { getGithubInstallationToken } from "@/lib/github-app";
 import { allowRequest } from "@/lib/request-guard";
-import { PREVIEW_PORTS, repositoryNetworkPolicy, sandboxName, SANDBOX_TIMEOUT_MS, SANDBOX_CWD } from "@/lib/sandbox";
+import { describeSandboxError, PREVIEW_PORTS, repositoryNetworkPolicy, sandboxName, SANDBOX_TIMEOUT_MS, SANDBOX_CWD } from "@/lib/sandbox";
 import { parseGitHubRepositoryUrl } from "@/lib/validation";
 import { releaseProjectImportSlot, reserveProjectImportSlot } from "@/lib/preview-reservations";
 
@@ -173,7 +173,7 @@ export async function POST(request: Request) {
     await sandbox?.delete().catch(() => undefined);
     await auth.supabase.from("projects").delete().eq("id", project.id);
     console.error("Repository sandbox creation failed", error);
-    return NextResponse.json({ error: "Could not create the isolated repository sandbox. Check the Vercel Sandbox configuration and try again." }, { status: 502 });
+    return NextResponse.json({ error: describeSandboxError(error).slice(0, 1_500) }, { status: 502 });
   } finally {
     await releaseProjectImportSlot(auth.supabase, reservation.reservationId);
   }
