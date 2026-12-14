@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { createClient } from "@/lib/supabase/server";
-import { extendSandboxTimeout, getProjectSandbox, SANDBOX_CWD } from "@/lib/sandbox";
+import { ensureSandboxRoot, extendSandboxTimeout, getProjectSandbox, SANDBOX_CWD } from "@/lib/sandbox";
 import { isPathInsideProject, safeProjectPath } from "@/lib/validation";
 
 export { safeProjectPath };
@@ -77,8 +77,9 @@ export async function getOwnedSandbox(projectId: string): Promise<OwnedSandbox |
 
   try {
     const sandbox = await getProjectSandbox(projectId);
+    await ensureSandboxRoot(sandbox);
     const candidate = `${SANDBOX_CWD}/${owned.project.repository_name}`;
-    const rootResult = await sandbox.runCommand({ cmd: "realpath", args: ["-e", candidate], timeoutMs: 5_000 });
+    const rootResult = await sandbox.runCommand({ cmd: "realpath", args: ["-e", candidate], cwd: "/", timeoutMs: 5_000 });
     if (rootResult.exitCode !== 0) return { error: "Project directory is unavailable.", status: 404 };
     const projectRoot = (await rootResult.stdout()).trim();
     await extendSandboxTimeout(sandbox);
