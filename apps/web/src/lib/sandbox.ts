@@ -96,7 +96,7 @@ export async function ensureRepositoryDirectory(sandbox: Sandbox, repository: Re
             GIT_CONFIG_VALUE_0: `AUTHORIZATION: basic ${basic}`,
           }
         : { GIT_TERMINAL_PROMPT: "0" },
-      timeoutMs: 120_000,
+      timeoutMs: 45_000,
     });
     return clone.exitCode === 0 ? directory : null;
   } finally {
