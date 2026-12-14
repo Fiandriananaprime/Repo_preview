@@ -27,7 +27,8 @@ import {
 } from "@/lib/sandbox";
 
 export const runtime = "nodejs";
-export const maxDuration = 60;
+// A dependency install for a medium project needs more than one minute.
+export const maxDuration = 240;
 
 class PreviewStartupError extends Error {
   constructor(message: string, readonly status: number) {
@@ -38,6 +39,22 @@ class PreviewStartupError extends Error {
 function shellQuote(value: string) {
   return `'${value.replaceAll("'", "'\\''")}'`;
 }
+
+// Dependencies and build output must not count as repository source files.
+const SOURCE_SIZE_ARGS = [
+  "-sm",
+  "--exclude=.git",
+  "--exclude=node_modules",
+  "--exclude=.next",
+  "--exclude=dist",
+  "--exclude=build",
+  "--exclude=coverage",
+  "--exclude=.turbo",
+  "--exclude=.venv",
+  "--exclude=venv",
+  "--exclude=__pycache__",
+  ".",
+];
 
 export async function POST(_request: Request, context: { params: Promise<{ id: string }> }) {
   const { id } = await context.params;
@@ -212,11 +229,11 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
       throw new PreviewStartupError("No supported Node.js or Python project entry point was found.", 422);
     }
 
-    const sourceSize = await sandbox.runCommand({ cmd: "du", args: ["-sm", "--exclude=.git", "."], cwd: projectDirectory, timeoutMs: 10_000 });
+    const sourceSize = await sandbox.runCommand({ cmd: "du", args: SOURCE_SIZE_ARGS, cwd: projectDirectory, timeoutMs: 10_000 });
     const sourceSizeMb = Number((await sourceSize.stdout()).trim().split(/\s+/)[0]);
     const sourceLimitMb = positiveSandboxLimit("MAX_PROJECT_SOURCE_MB", 250, 1000);
     if (sourceSize.exitCode !== 0 || !Number.isFinite(sourceSizeMb) || sourceSizeMb > sourceLimitMb) {
-      throw new PreviewStartupError(`Repository exceeds the ${sourceLimitMb} MB source size limit.`, 413);
+      throw new PreviewStartupError(`Repository files exceed the ${sourceLimitMb} MB source limit. Dependencies are not counted; remove large assets from the repository.`, 413);
     }
 
     let install;
@@ -227,14 +244,24 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
         cmd: runtimeConfig.installCommand,
         args: runtimeConfig.installArgs,
         cwd: projectDirectory,
-        timeoutMs: 45_000,
+        timeoutMs: 120_000,
       });
+      if (install.exitCode !== 0 && runtimeConfig.installCommand === "npm") {
+        // npm ci refuses a lockfile that is out of sync with package.json.
+        install = await sandbox.runCommand({
+          cmd: "npm",
+          args: ["install", "--no-audit", "--no-fund", "--legacy-peer-deps"],
+          cwd: projectDirectory,
+          timeoutMs: 120_000,
+        });
+      }
     } finally {
       await sandbox.update({ networkPolicy: "deny-all" });
     }
     if (install.exitCode !== 0) {
-      const output = (await install.stderr()).slice(-2_000);
-      throw new PreviewStartupError(`Dependency installation failed with ${runtimeConfig.packageManager}: ${output || "non-zero exit code"}`, 422);
+      // npm writes the reason first, then its long help text.
+      const output = `${await install.stderr()}\n${await install.stdout()}`.trim();
+      throw new PreviewStartupError(`Dependency installation failed with ${runtimeConfig.packageManager}: ${output.slice(0, 1_500) || "non-zero exit code"}`, 422);
     }
     const diskUsage = await sandbox.runCommand({ cmd: "du", args: ["-sm", "--exclude=.git", "."], cwd: projectDirectory, timeoutMs: 10_000 });
     const diskUsageMb = Number((await diskUsage.stdout()).trim().split(/\s+/)[0]);

@@ -29,6 +29,22 @@ function shellQuote(value: string) {
   return `'${value.replaceAll("'", "'\\''")}'`;
 }
 
+// Dependencies and build output must not count as repository source files.
+const SOURCE_SIZE_ARGS = [
+  "-sm",
+  "--exclude=.git",
+  "--exclude=node_modules",
+  "--exclude=.next",
+  "--exclude=dist",
+  "--exclude=build",
+  "--exclude=coverage",
+  "--exclude=.turbo",
+  "--exclude=.venv",
+  "--exclude=venv",
+  "--exclude=__pycache__",
+  ".",
+];
+
 export async function GET(_request: Request, context: { params: Promise<{ id: string }> }) {
   const { id } = await context.params;
   const access = await getOwnedProject(id);
@@ -38,7 +54,11 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
     .select("id,preview_key,source_ref,source_type,preview_url,preview_port,status,expires_at,created_at")
     .eq("project_id", id)
     .order("created_at", { ascending: false });
-  if (error) return NextResponse.json({ error: "Could not load branch previews. Apply the project console migration first." }, { status: 500 });
+  if (error) {
+    return NextResponse.json({
+      error: `Could not load branch previews: table project_previews is missing or blocked. Run supabase/migrations/20261213124353_project_console_foundation.sql in your Supabase SQL editor, then reload. (${error.message})`,
+    }, { status: 500 });
+  }
   return NextResponse.json({ previews: data ?? [] });
 }
 
@@ -242,11 +262,11 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     });
     if (!runtime) throw new Error("No supported Node.js or Python project entry point was found.");
 
-    const sourceSize = await sandbox.runCommand({ cmd: "du", args: ["-sm", "--exclude=.git", "."], cwd: directory, timeoutMs: 10_000 });
+    const sourceSize = await sandbox.runCommand({ cmd: "du", args: SOURCE_SIZE_ARGS, cwd: directory, timeoutMs: 10_000 });
     const sourceSizeMb = Number((await sourceSize.stdout()).trim().split(/\s+/)[0]);
     const sourceLimitMb = positiveSandboxLimit("MAX_PROJECT_SOURCE_MB", 250, 1000);
     if (sourceSize.exitCode !== 0 || !Number.isFinite(sourceSizeMb) || sourceSizeMb > sourceLimitMb) {
-      throw new Error(`Repository exceeds the ${sourceLimitMb} MB source limit.`);
+      throw new Error(`Repository files exceed the ${sourceLimitMb} MB source limit. Dependencies are not counted; remove large assets from the repository.`);
     }
 
     let install;
