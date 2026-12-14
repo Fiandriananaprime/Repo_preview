@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { Sandbox } from "@vercel/sandbox";
 import { getOwnedProject } from "@/lib/project-sandbox";
 import { allowRequest } from "@/lib/request-guard";
-import { extendSandboxTimeout, PREVIEW_IDLE_TIMEOUT_MS, screenshotNetworkPolicy } from "@/lib/sandbox";
+import { extendSandboxTimeout, PREVIEW_IDLE_TIMEOUT_MS, previewNetworkPolicy, screenshotNetworkPolicy } from "@/lib/sandbox";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -72,7 +72,8 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
     // Re-hydrate the sandbox reference in the catch/finally path only when needed.
     try {
       const sandbox = await Sandbox.get({ name: preview.sandbox_name });
-      await sandbox.update({ networkPolicy: "deny-all" });
+      // The preview keeps running after a capture, so it must keep outbound access.
+      await sandbox.update({ networkPolicy: previewNetworkPolicy() });
     } catch { /* Sandbox may have expired during capture. */ }
   }
 }
