@@ -158,6 +158,20 @@ export const repositoryNetworkPolicy = {
   ],
 };
 
+/**
+ * Network policy used while a preview runs.
+ *
+ * Most applications fetch data at runtime (APIs, fonts, images), so the default
+ * allows outbound traffic. Set PREVIEW_NETWORK_POLICY to "deny-all" or
+ * "repository" for a stricter setup; the app then works offline only.
+ */
+export function previewNetworkPolicy() {
+  const configured = (process.env.PREVIEW_NETWORK_POLICY ?? "allow-all").trim().toLowerCase();
+  if (configured === "deny-all") return "deny-all" as const;
+  if (configured === "repository") return repositoryNetworkPolicy;
+  return "allow-all" as const;
+}
+
 export const screenshotNetworkPolicy = {
   allow: [
     "registry.npmjs.org",
