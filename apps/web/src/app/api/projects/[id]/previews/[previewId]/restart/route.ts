@@ -13,6 +13,7 @@ import {
   extendSandboxTimeout,
   PREVIEW_IDLE_TIMEOUT_MS,
   positiveSandboxLimit,
+  previewNetworkPolicy,
   repositoryNetworkPolicy,
   waitForSandboxPort,
 } from "@/lib/sandbox";
@@ -119,6 +120,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     if (usage.exitCode !== 0 || !Number.isFinite(usageMb) || usageMb > storageLimitMb) {
       throw new Error(`Installed project exceeds the ${storageLimitMb} MB storage limit.`);
     }
+
+    // A running preview keeps serving, so restore its outbound access after install.
+    await sandbox.update({ networkPolicy: previewNetworkPolicy() });
 
     const port = runtimeConfig.port;
     const previewReady = await waitForSandboxPort(sandbox, port, 2);

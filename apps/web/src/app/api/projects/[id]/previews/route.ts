@@ -15,6 +15,7 @@ import {
   maxActivePreviewsPerUser,
   positiveSandboxLimit,
   PREVIEW_PORTS,
+  previewNetworkPolicy,
   previewSandboxName,
   repositoryNetworkPolicy,
   SANDBOX_CWD,
@@ -290,6 +291,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       throw new Error(`Installed project exceeds the ${storageLimitMb} MB storage limit.`);
     }
 
+    // The application fetches external APIs at runtime, so it needs outbound access.
+    await sandbox.update({ networkPolicy: previewNetworkPolicy() });
     const previewPort = runtime.port;
     const token = randomBytes(32).toString("base64url");
     const encryptedToken = encryptEnvironmentValue(token);
