@@ -27,7 +27,8 @@ import {
 } from "@/lib/sandbox";
 
 export const runtime = "nodejs";
-export const maxDuration = 60;
+// A dependency install for a medium project needs more than one minute.
+export const maxDuration = 240;
 
 class PreviewStartupError extends Error {
   constructor(message: string, readonly status: number) {
@@ -243,14 +244,24 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
         cmd: runtimeConfig.installCommand,
         args: runtimeConfig.installArgs,
         cwd: projectDirectory,
-        timeoutMs: 45_000,
+        timeoutMs: 120_000,
       });
+      if (install.exitCode !== 0 && runtimeConfig.installCommand === "npm") {
+        // npm ci refuses a lockfile that is out of sync with package.json.
+        install = await sandbox.runCommand({
+          cmd: "npm",
+          args: ["install", "--no-audit", "--no-fund", "--legacy-peer-deps"],
+          cwd: projectDirectory,
+          timeoutMs: 120_000,
+        });
+      }
     } finally {
       await sandbox.update({ networkPolicy: "deny-all" });
     }
     if (install.exitCode !== 0) {
-      const output = (await install.stderr()).slice(-2_000);
-      throw new PreviewStartupError(`Dependency installation failed with ${runtimeConfig.packageManager}: ${output || "non-zero exit code"}`, 422);
+      // npm writes the reason first, then its long help text.
+      const output = `${await install.stderr()}\n${await install.stdout()}`.trim();
+      throw new PreviewStartupError(`Dependency installation failed with ${runtimeConfig.packageManager}: ${output.slice(0, 1_500) || "non-zero exit code"}`, 422);
     }
     const diskUsage = await sandbox.runCommand({ cmd: "du", args: ["-sm", "--exclude=.git", "."], cwd: projectDirectory, timeoutMs: 10_000 });
     const diskUsageMb = Number((await diskUsage.stdout()).trim().split(/\s+/)[0]);

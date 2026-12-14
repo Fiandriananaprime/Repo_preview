@@ -7,7 +7,7 @@ import { getOwnedSandbox } from "@/lib/project-sandbox";
 import { positiveSandboxLimit, PREVIEW_IDLE_TIMEOUT_MS, previewNetworkPolicy, repositoryNetworkPolicy } from "@/lib/sandbox";
 
 export const runtime = "nodejs";
-export const maxDuration = 60;
+export const maxDuration = 240;
 
 function shellQuote(value: string) {
   return `'${value.replaceAll("'", "'\\''")}'`;
@@ -73,10 +73,10 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
           cmd: runtimeConfig.installCommand,
           args: runtimeConfig.installArgs,
           cwd: access.cwd,
-          timeoutMs: 45_000,
+          timeoutMs: 120_000,
         });
         if (install.exitCode !== 0) {
-          return NextResponse.json({ error: (await install.stderr()).slice(-2_000) || "Dependency installation failed." }, { status: 422 });
+          return NextResponse.json({ error: (await install.stderr()).slice(0, 1_500) || "Dependency installation failed." }, { status: 422 });
         }
 
         const usage = await access.sandbox.runCommand({
