@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@vercel/sandbox", () => ({ Sandbox: {} }));
 
-import { ensureSandboxRoot, extendSandboxTimeout, SANDBOX_TIMEOUT_MS } from "./sandbox";
+import { ensureSandboxRoot, extendSandboxTimeout, previewNetworkPolicy, SANDBOX_TIMEOUT_MS } from "./sandbox";
 
 type Extendable = Parameters<typeof extendSandboxTimeout>[0];
 
@@ -45,6 +45,18 @@ describe("extendSandboxTimeout", () => {
 
     await expect(ensureSandboxRoot(sandbox)).resolves.toBe(true);
     expect(calls).toEqual([{ cmd: "mkdir", cwd: "/" }]);
+  });
+
+  it("allows runtime network access by default", () => {
+    vi.stubEnv("PREVIEW_NETWORK_POLICY", "");
+    expect(previewNetworkPolicy()).toBe("allow-all");
+    vi.unstubAllEnvs();
+  });
+
+  it("keeps a strict policy when it is configured", () => {
+    vi.stubEnv("PREVIEW_NETWORK_POLICY", "deny-all");
+    expect(previewNetworkPolicy()).toBe("deny-all");
+    vi.unstubAllEnvs();
   });
 
   it("does not fail the request when every extension is refused", async () => {

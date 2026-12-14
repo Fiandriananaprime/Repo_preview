@@ -4,7 +4,7 @@ import { decryptEnvironmentRows } from "@/lib/env-secrets";
 import { detectRuntime } from "@/lib/runtime";
 import { allowRequest } from "@/lib/request-guard";
 import { getOwnedSandbox } from "@/lib/project-sandbox";
-import { positiveSandboxLimit, PREVIEW_IDLE_TIMEOUT_MS, repositoryNetworkPolicy } from "@/lib/sandbox";
+import { positiveSandboxLimit, PREVIEW_IDLE_TIMEOUT_MS, previewNetworkPolicy, repositoryNetworkPolicy } from "@/lib/sandbox";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -92,6 +92,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       }
     }
 
+    await access.sandbox.update({ networkPolicy: previewNetworkPolicy() });
     const command = [runtimeConfig.runCommand, ...runtimeConfig.runArgs].map(shellQuote).join(" ");
     const launch = await access.sandbox.runCommand({
       cmd: "bash",
