@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@vercel/sandbox", () => ({ Sandbox: {} }));
 
-import { ensureSandboxRoot, extendSandboxTimeout, previewNetworkPolicy, SANDBOX_TIMEOUT_MS } from "./sandbox";
+import { describeSandboxError, ensureSandboxRoot, extendSandboxTimeout, previewNetworkPolicy, SANDBOX_TIMEOUT_MS } from "./sandbox";
 
 type Extendable = Parameters<typeof extendSandboxTimeout>[0];
 
@@ -65,5 +65,23 @@ describe("extendSandboxTimeout", () => {
     });
 
     await expect(extendSandboxTimeout(sandbox)).resolves.toBe(false);
+  });
+});
+
+describe("describeSandboxError", () => {
+  it("keeps the API reason for an unknown failure", () => {
+    expect(describeSandboxError(new Error("Status code 500 is not ok"))).toContain("Status code 500 is not ok");
+  });
+
+  it("explains a plan limit", () => {
+    expect(describeSandboxError(new Error("You have reached the maximum number of sandboxes"))).toContain("limit reached");
+  });
+
+  it("explains an existing sandbox name", () => {
+    expect(describeSandboxError(new Error("Sandbox name already exists"))).toContain("already exists");
+  });
+
+  it("keeps the generic hint when the error is empty", () => {
+    expect(describeSandboxError(undefined)).toContain("Check the Vercel Sandbox configuration");
   });
 });
