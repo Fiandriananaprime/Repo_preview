@@ -10,6 +10,7 @@ import { getGithubInstallationToken } from "@/lib/github-app";
 import { recordPreviewUsage, writeProjectNotification } from "@/lib/project-telemetry";
 import { TERMINAL_PORT, TERMINAL_SERVER_SOURCE } from "@/lib/terminal-server-source";
 import {
+  extendSandboxTimeout,
   getProjectSandbox,
   PREVIEW_IDLE_TIMEOUT_MS,
   PREVIEW_PORTS,
@@ -69,7 +70,7 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
         ? await waitForSandboxPort(existingSandbox, TERMINAL_PORT, 2)
         : false;
       if (previewReady && terminalReady) {
-        await existingSandbox.extendTimeout(SANDBOX_TIMEOUT_MS);
+        await extendSandboxTimeout(existingSandbox);
         return NextResponse.json({
           previewUrl: session.preview_url,
           status: "running",
@@ -170,7 +171,7 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
 
     const resumed = await sandbox.runCommand({ cmd: "true", args: [], timeoutMs: 5_000 });
     if (resumed.exitCode !== 0) throw new PreviewStartupError("Could not resume this project Sandbox.", 502);
-    await sandbox.extendTimeout(SANDBOX_TIMEOUT_MS);
+    await extendSandboxTimeout(sandbox);
     await sandbox.update({ networkPolicy: "deny-all" });
     const projectDirectory = `${SANDBOX_CWD}/${project.repository_name}`;
     const [manifestResult, requirementsResult, pyprojectResult] = await Promise.all([
