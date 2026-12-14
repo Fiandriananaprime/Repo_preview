@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { Sandbox } from "@vercel/sandbox";
 import { getOwnedProject } from "@/lib/project-sandbox";
 import { allowRequest } from "@/lib/request-guard";
-import { PREVIEW_IDLE_TIMEOUT_MS, SANDBOX_TIMEOUT_MS, screenshotNetworkPolicy } from "@/lib/sandbox";
+import { extendSandboxTimeout, PREVIEW_IDLE_TIMEOUT_MS, screenshotNetworkPolicy } from "@/lib/sandbox";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -26,7 +26,7 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
     const sandbox = await Sandbox.get({ name: preview.sandbox_name });
     const resumed = await sandbox.runCommand({ cmd: "true", args: [], timeoutMs: 5_000 });
     if (resumed.exitCode !== 0) return NextResponse.json({ error: "Could not resume branch Sandbox." }, { status: 502 });
-    await sandbox.extendTimeout(SANDBOX_TIMEOUT_MS);
+    await extendSandboxTimeout(sandbox);
     const image = await sandbox.readFileToBuffer({ path: SCREENSHOT_PATH });
     if (!image) return NextResponse.json({ error: "No screenshot has been captured yet." }, { status: 404 });
     return new Response(new Uint8Array(image), {
@@ -50,7 +50,7 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
     const sandbox = await Sandbox.get({ name: preview.sandbox_name });
     const resumed = await sandbox.runCommand({ cmd: "true", args: [], timeoutMs: 5_000 });
     if (resumed.exitCode !== 0) return NextResponse.json({ error: "Could not resume branch Sandbox." }, { status: 502 });
-    await sandbox.extendTimeout(SANDBOX_TIMEOUT_MS);
+    await extendSandboxTimeout(sandbox);
     await sandbox.update({ networkPolicy: screenshotNetworkPolicy });
     const install = await sandbox.runCommand({ cmd: "npx", args: ["--yes", "playwright", "install", "chromium"], timeoutMs: 28_000 });
     if (install.exitCode !== 0) return NextResponse.json({ error: "Could not prepare Chromium in the Sandbox." }, { status: 502 });

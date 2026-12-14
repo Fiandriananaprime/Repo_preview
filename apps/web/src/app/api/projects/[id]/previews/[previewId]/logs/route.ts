@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { Sandbox } from "@vercel/sandbox";
 import { getOwnedProject } from "@/lib/project-sandbox";
 import { allowRequest } from "@/lib/request-guard";
-import { PREVIEW_IDLE_TIMEOUT_MS, SANDBOX_TIMEOUT_MS } from "@/lib/sandbox";
+import { extendSandboxTimeout, PREVIEW_IDLE_TIMEOUT_MS } from "@/lib/sandbox";
 
 export const runtime = "nodejs";
 export const maxDuration = 20;
@@ -38,7 +38,7 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
 
   try {
     const sandbox = await Sandbox.get({ name: access.preview.sandbox_name });
-    await sandbox.extendTimeout(SANDBOX_TIMEOUT_MS);
+    await extendSandboxTimeout(sandbox);
     const result = await sandbox.runCommand({ cmd: "tail", args: ["-c", String(MAX_LOG_BYTES), LOG_PATH], timeoutMs: 5_000 });
     if (result.exitCode !== 0) {
       return NextResponse.json({ logs: stored?.logs ?? "", available: Boolean(stored?.logs), persisted: true, updatedAt: stored?.updated_at ?? null });
