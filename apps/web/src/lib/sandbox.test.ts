@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@vercel/sandbox", () => ({ Sandbox: {} }));
 
-import { extendSandboxTimeout, SANDBOX_TIMEOUT_MS } from "./sandbox";
+import { ensureSandboxRoot, extendSandboxTimeout, SANDBOX_TIMEOUT_MS } from "./sandbox";
 
 type Extendable = Parameters<typeof extendSandboxTimeout>[0];
 
@@ -32,6 +32,19 @@ describe("extendSandboxTimeout", () => {
 
     await expect(extendSandboxTimeout(sandbox)).resolves.toBe(true);
     expect(calls).toEqual([SANDBOX_TIMEOUT_MS, 10 * 60 * 1000]);
+  });
+
+  it("creates the work directory from the root, not from a missing directory", async () => {
+    const calls: { cmd: string; cwd?: string }[] = [];
+    const sandbox = {
+      runCommand: async ({ cmd, cwd }: { cmd: string; cwd?: string }) => {
+        calls.push({ cmd, cwd });
+        return { exitCode: 0 };
+      },
+    } as unknown as Extendable;
+
+    await expect(ensureSandboxRoot(sandbox)).resolves.toBe(true);
+    expect(calls).toEqual([{ cmd: "mkdir", cwd: "/" }]);
   });
 
   it("does not fail the request when every extension is refused", async () => {
