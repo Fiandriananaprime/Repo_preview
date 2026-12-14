@@ -18,6 +18,7 @@ import {
   PREVIEW_PORTS,
   maxActivePreviewsPerUser,
   positiveSandboxLimit,
+  previewNetworkPolicy,
   repositoryNetworkPolicy,
   sandboxName,
   SANDBOX_CWD,
@@ -73,6 +74,7 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
         : false;
       if (previewReady && terminalReady) {
         await extendSandboxTimeout(existingSandbox);
+        await existingSandbox.update({ networkPolicy: previewNetworkPolicy() }).catch(() => undefined);
         return NextResponse.json({
           previewUrl: session.preview_url,
           status: "running",
@@ -242,6 +244,7 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
     }
 
     await supabase.from("sandbox_sessions").update({ startup_stage: "starting" }).eq("id", session.id);
+    await sandbox.update({ networkPolicy: previewNetworkPolicy() });
     const launchCommand = [runtimeConfig.runCommand, ...runtimeConfig.runArgs].map(shellQuote).join(" ");
     const launchScript = `mkdir -p /tmp && nohup ${launchCommand} > /tmp/repo-preview-preview.log 2>&1 < /dev/null & echo $! > /tmp/repo-preview-preview.pid`;
     await sandbox.runCommand({
