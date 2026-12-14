@@ -174,6 +174,7 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
     if (resumed.exitCode !== 0) throw new PreviewStartupError("Could not resume this project Sandbox.", 502);
     await extendSandboxTimeout(sandbox);
     await sandbox.update({ networkPolicy: "deny-all" });
+    await supabase.from("sandbox_sessions").update({ startup_stage: "cloning" }).eq("id", session.id);
     const projectDirectory = await ensureRepositoryDirectory(sandbox, {
       owner: project.repository_owner,
       name: project.repository_name,
